@@ -1121,6 +1121,34 @@
                 <input type="text" id="authUserAddress" placeholder="e.g. 124, Craft Avenue, Chennai, Tamil Nadu">
             </div>
 
+            <!-- Seller Only: Direct UPI ID & QR Scanner for Buyer Payments -->
+            <div id="sellerPaymentSetupBlock" class="seller-only" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fdfbf7;">
+                <label for="sellerUpiIdInput" style="display: block; margin-bottom: 6px;">
+                    Seller UPI ID (for Direct GPay / Paytm Payments)
+                </label>
+                <input
+                    type="text"
+                    id="sellerUpiIdInput"
+                    placeholder="e.g. ramesh.craft@okicici or 9876543210@paytm"
+                    style="margin-bottom: 10px;"
+                >
+
+                <label for="sellerQrInput" style="display: block; margin-bottom: 6px;">
+                    Upload UPI QR Code Scanner (Optional)
+                </label>
+                <input
+                    type="file"
+                    id="sellerQrInput"
+                    accept="image/*"
+                    onchange="handleSellerQrChange(event)"
+                    style="font-size: 12px;"
+                >
+                <div id="sellerQrPreviewWrap" class="hidden" style="margin-top: 8px; text-align: center;">
+                    <img id="sellerQrPreviewImg" alt="Seller UPI QR" style="max-width: 130px; max-height: 130px; border-radius: 8px; border: 1px solid #d49b35;">
+                    <small style="display: block; color: #166534; font-weight: 600; margin-top: 4px;">✓ QR Scanner Ready for Buyers</small>
+                </div>
+            </div>
+
             <!-- Seller Only: Identity Proof Upload -->
             <div id="sellerAadhaarBlock" class="seller-only" style="margin-top: 14px; text-align: left;">
                 <label for="sellerAadhaarInput" style="display: block; margin-bottom: 6px;">
@@ -1240,7 +1268,7 @@
                 </div>
                 <div>
                     <label>Quantity</label>
-                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" oninput="updateOrderTotalDisplay()" required>
+                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" oninput="updateOrderPaymentView()" required>
                 </div>
             </div>
 
@@ -1257,19 +1285,45 @@
             </div>
 
             <div style="margin-top: 12px;">
-                <label>Payment Method</label>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;">
-                    <label style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 13px; font-weight: 700; color: #7c4a03; margin: 0;">
-                        <input type="radio" name="orderPaymentMethod" value="GPay / UPI" checked onchange="updateOrderTotalDisplay()" style="width: auto; margin: 0;">
-                        <span>💳 GPay / UPI</span>
+                <label>Select Payment Method</label>
+                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 12.5px; font-weight: 700; color: #7c4a03; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="GPay" checked onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
+                        <span>GPay</span>
                     </label>
-                    <label style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 13px; font-weight: 600; margin: 0;">
-                        <input type="radio" name="orderPaymentMethod" value="Cash on Delivery" onchange="updateOrderTotalDisplay()" style="width: auto; margin: 0;">
-                        <span>💵 Cash on Delivery</span>
+                    <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 12.5px; font-weight: 700; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="Paytm" onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
+                        <span>Paytm</span>
+                    </label>
+                    <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 12.5px; font-weight: 700; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="COD" onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
+                        <span>COD</span>
                     </label>
                 </div>
-                <div id="gpayInfoBox" style="margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
-                    Pay <strong id="orderTotalPayable">₹1,250</strong> securely via GPay / UPI checkout.
+
+                <!-- Direct Seller UPI / QR Box (Shown for GPay & Paytm) -->
+                <div id="directSellerUpiBox" style="margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <span>Pay <strong id="orderTotalPayable">₹1,250</strong> directly to Seller via <strong id="selectedUpiAppLabel">GPay</strong></span>
+                        <button type="button" onclick="copySellerUpiId()" style="padding: 4px 10px; border-radius: 8px; border: 1px solid #166534; background: #ffffff; color: #166534; font-size: 11px; font-weight: 700; cursor: pointer;">
+                            Copy UPI ID
+                        </button>
+                    </div>
+                    <div style="margin-top: 6px; font-size: 12px;">
+                        Seller UPI ID: <strong id="displaySellerUpiId">artisan.craft@okicici</strong>
+                    </div>
+                    <div id="buyerSellerQrContainer" class="hidden" style="margin-top: 10px; text-align: center; background: #ffffff; padding: 10px; border-radius: 8px; border: 1px solid #d1fae5;">
+                        <img id="buyerSellerQrImg" alt="Scan Seller QR" style="max-width: 150px; max-height: 150px; border-radius: 6px;">
+                        <small style="display: block; color: #166534; margin-top: 4px;">Scan with GPay / Paytm to pay Seller directly</small>
+                    </div>
+                    <div style="margin-top: 8px;">
+                        <input type="text" id="orderUpiRefInput" placeholder="Optional: Enter 12-digit UPI Ref / UTR ID after paying" style="margin: 0; font-size: 12px; padding: 8px 10px;">
+                    </div>
+                </div>
+
+                <!-- COD Info Box -->
+                <div id="codInfoBox" class="hidden" style="margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fef6e7; font-size: 12.5px; color: #8b6528;">
+                    Pay <strong id="codTotalPayable">₹1,250</strong> in cash on doorstep delivery.
                 </div>
             </div>
 
@@ -1285,7 +1339,7 @@
             <input type="text" id="orderAddress" class="hidden" placeholder="Enter new delivery address">
 
             <button type="submit" class="primary-btn full" id="orderConfirmSubmitBtn" style="margin-top: 20px;">
-                Pay & Confirm Order via GPay / UPI
+                I Paid via GPay · Confirm Order
             </button>
 
         </form>
