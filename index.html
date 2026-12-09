@@ -1235,12 +1235,12 @@
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                 <div>
-                    <label>Price</label>
+                    <label>Unit Price</label>
                     <input type="text" id="orderProductPrice" readonly>
                 </div>
                 <div>
                     <label>Quantity</label>
-                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" required>
+                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" oninput="updateOrderTotalDisplay()" required>
                 </div>
             </div>
 
@@ -1256,6 +1256,23 @@
                 >
             </div>
 
+            <div style="margin-top: 12px;">
+                <label>Payment Method</label>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 13px; font-weight: 700; color: #7c4a03; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="GPay / UPI" checked onchange="updateOrderTotalDisplay()" style="width: auto; margin: 0;">
+                        <span>💳 GPay / UPI</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 13px; font-weight: 600; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="Cash on Delivery" onchange="updateOrderTotalDisplay()" style="width: auto; margin: 0;">
+                        <span>💵 Cash on Delivery</span>
+                    </label>
+                </div>
+                <div id="gpayInfoBox" style="margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
+                    Pay <strong id="orderTotalPayable">₹1,250</strong> securely via GPay / UPI checkout.
+                </div>
+            </div>
+
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; margin-bottom: 6px;">
                 <label style="margin: 0;">Delivery Address</label>
                 <button type="button" id="toggleChangeAddressBtn" onclick="toggleOrderAddressEdit()" style="background: none; border: none; color: #8b6528; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer;">
@@ -1267,8 +1284,8 @@
             </div>
             <input type="text" id="orderAddress" class="hidden" placeholder="Enter new delivery address">
 
-            <button type="submit" class="primary-btn full" style="margin-top: 20px;">
-                Confirm Order & Connect with Artisan
+            <button type="submit" class="primary-btn full" id="orderConfirmSubmitBtn" style="margin-top: 20px;">
+                Pay & Confirm Order via GPay / UPI
             </button>
 
         </form>
