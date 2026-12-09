@@ -1190,6 +1190,16 @@
             <label>Bulk Quantity (Pieces)</label>
             <input type="number" id="bulkQtyInput" value="25" min="1" required>
 
+            <label for="bulkBuyerPhone">Buyer Phone Number</label>
+            <input
+                type="tel"
+                id="bulkBuyerPhone"
+                placeholder="e.g. 9876543210"
+                pattern="[6-9][0-9]{9}"
+                title="Enter a valid 10-digit mobile number"
+                required
+            >
+
             <label>Delivery City & Notes</label>
             <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
 
@@ -1232,6 +1242,18 @@
                     <label>Quantity</label>
                     <input type="number" id="orderQuantity" value="1" min="1" max="1000" required>
                 </div>
+            </div>
+
+            <div style="margin-top: 12px;">
+                <label for="orderBuyerPhone">Buyer Phone Number</label>
+                <input
+                    type="tel"
+                    id="orderBuyerPhone"
+                    placeholder="e.g. 9876543210"
+                    pattern="[6-9][0-9]{9}"
+                    title="Enter a valid 10-digit mobile number"
+                    required
+                >
             </div>
 
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; margin-bottom: 6px;">
