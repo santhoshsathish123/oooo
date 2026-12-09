@@ -1,7 +1,7 @@
 /* ===================================================================
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
    Role-Based Views (Buyer: Products Only | Seller: AI Tools & Studio)
-   Smart India Hackathon Demo
+   Cloud Firestore Real-Time Sync for Products, Bulk Orders & Alerts
 =================================================================== */
 
 // Firebase Config (From Firebase Project: karigarai-1c185)
@@ -15,8 +15,14 @@ const firebaseConfig = {
     measurementId: "G-9GRP6PV9G0"
 };
 
-if (typeof firebase !== "undefined" && !firebase.apps.length) {
-    firebase.initializeApp(firebaseConfig);
+let db = null;
+if (typeof firebase !== "undefined") {
+    if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+    }
+    if (typeof firebase.firestore === "function") {
+        db = firebase.firestore();
+    }
 }
 
 // Google Apps Script Web App URL for 6-Digit Email OTP (New Deployment)
@@ -258,6 +264,179 @@ try {
 }
 
 
+/* ================= CLOUD FIRESTORE REAL-TIME SYNC ================= */
+
+function compressImageForFirestore(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+        return Promise.resolve(dataUrl || null);
+    }
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+            const maxDim = 480;
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", 0.72));
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+    });
+}
+
+async function syncProductToCloud(productObj) {
+    if (!db || !productObj || !productObj.id) return;
+    try {
+        const safeImage = await compressImageForFirestore(productObj.image);
+        await db.collection("products").doc(String(productObj.id)).set({
+            id: String(productObj.id),
+            name: String(productObj.name || "Handcrafted Craft"),
+            subtitle: String(productObj.subtitle || "Handcrafted · Verified Artisan"),
+            price: Number(productObj.price || 1250),
+            category: String(productObj.category || "textile"),
+            stock: Math.max(0, Number(productObj.stock ?? 0)),
+            image: safeImage || null,
+            createdAt: Number(productObj.createdAt || Date.now())
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Firestore product write warning:", err);
+    }
+}
+
+async function deleteProductFromCloud(productId) {
+    if (!db || !productId) return;
+    try {
+        await db.collection("products").doc(String(productId)).delete();
+    } catch (err) {
+        console.warn("Firestore product delete warning:", err);
+    }
+}
+
+async function syncNotificationToCloud(notifObj) {
+    if (!db || !notifObj || !notifObj.id) return;
+    try {
+        await db.collection("notifications").doc(String(notifObj.id)).set({
+            id: String(notifObj.id),
+            title: String(notifObj.title || ""),
+            detail: String(notifObj.detail || ""),
+            time: String(notifObj.time || ""),
+            read: Boolean(notifObj.read),
+            createdAt: Number(notifObj.createdAt || Date.now())
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Firestore notification write warning:", err);
+    }
+}
+
+async function syncBulkOrderToCloud(bulkObj) {
+    if (!db || !bulkObj || !bulkObj.id) return;
+    try {
+        await db.collection("bulkOrders").doc(String(bulkObj.id)).set({
+            id: String(bulkObj.id),
+            target: String(bulkObj.target || ""),
+            qty: Number(bulkObj.qty || 20),
+            notes: String(bulkObj.notes || ""),
+            buyerName: String(bulkObj.buyerName || "Buyer"),
+            status: String(bulkObj.status || "Pending"),
+            createdAt: Number(bulkObj.createdAt || Date.now())
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Firestore bulk order write warning:", err);
+    }
+}
+
+async function syncBulkSettingsToCloud(settingsObj) {
+    if (!db || !settingsObj) return;
+    try {
+        await db.collection("settings").doc("bulkTerms").set({
+            moq: Number(settingsObj.moq || 20),
+            leadDays: Number(settingsObj.leadDays || 7)
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Firestore bulk settings write warning:", err);
+    }
+}
+
+function initCloudRealtimeSync() {
+    if (!db) return;
+
+    // 1. Real-time Products collection (visible in Incognito & GitHub Pages)
+    db.collection("products").onSnapshot((snapshot) => {
+        const cloudProducts = [];
+        snapshot.forEach((doc) => {
+            const data = doc.data();
+            if (data && data.name) {
+                cloudProducts.push(Object.assign({ id: doc.id }, data));
+            }
+        });
+        cloudProducts.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        customSellerProducts = cloudProducts;
+        try {
+            localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        } catch (e) {}
+        renderCustomProductsToBuyerGrid();
+    }, (err) => {
+        console.warn("Firestore products listener error:", err);
+    });
+
+    // 2. Real-time Seller Notifications
+    db.collection("notifications").onSnapshot((snapshot) => {
+        const cloudNotifs = [];
+        snapshot.forEach((doc) => {
+            const data = doc.data();
+            if (data && data.title) {
+                cloudNotifs.push(Object.assign({ id: doc.id }, data));
+            }
+        });
+        cloudNotifs.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        sellerNotifications = cloudNotifs;
+        saveSellerNotifications();
+        renderSellerNotifications();
+    }, (err) => {
+        console.warn("Firestore notifications listener error:", err);
+    });
+
+    // 3. Real-time Bulk Orders
+    db.collection("bulkOrders").onSnapshot((snapshot) => {
+        const cloudBulk = [];
+        snapshot.forEach((doc) => {
+            const data = doc.data();
+            if (data && data.target) {
+                cloudBulk.push(Object.assign({ id: doc.id }, data));
+            }
+        });
+        cloudBulk.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        bulkOrdersList = cloudBulk;
+        try {
+            localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
+        } catch (e) {}
+        renderSellerBulkOrders();
+    }, (err) => {
+        console.warn("Firestore bulkOrders listener error:", err);
+    });
+
+    // 4. Real-time Bulk Settings
+    db.collection("settings").doc("bulkTerms").onSnapshot((doc) => {
+        if (doc.exists) {
+            const data = doc.data() || {};
+            sellerBulkSettings = {
+                moq: Number(data.moq || 20),
+                leadDays: Number(data.leadDays || 7)
+            };
+            try {
+                localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
+            } catch (e) {}
+            syncBulkSettingsUI();
+        }
+    }, (err) => {
+        console.warn("Firestore bulkTerms listener error:", err);
+    });
+}
+
+
 /* ================= SELLER ORDER NOTIFICATIONS (READ / UNREAD) ================= */
 
 function saveSellerNotifications() {
@@ -268,15 +447,18 @@ function saveSellerNotifications() {
 
 function addSellerNotification(title, detail) {
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    sellerNotifications.unshift({
+    const newNotif = {
         id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
         title,
         detail,
         time: nowTime,
-        read: false
-    });
+        read: false,
+        createdAt: Date.now()
+    };
+    sellerNotifications.unshift(newNotif);
     saveSellerNotifications();
     renderSellerNotifications();
+    syncNotificationToCloud(newNotif);
 }
 
 function setNotificationFilter(filterType, buttonElem) {
@@ -290,17 +472,24 @@ function setNotificationFilter(filterType, buttonElem) {
 }
 
 function toggleNotificationReadState(notifId) {
-    sellerNotifications = sellerNotifications.map(n =>
-        n.id === notifId ? Object.assign({}, n, { read: !n.read }) : n
-    );
+    let updatedItem = null;
+    sellerNotifications = sellerNotifications.map(n => {
+        if (n.id === notifId) {
+            updatedItem = Object.assign({}, n, { read: !n.read });
+            return updatedItem;
+        }
+        return n;
+    });
     saveSellerNotifications();
     renderSellerNotifications();
+    if (updatedItem) syncNotificationToCloud(updatedItem);
 }
 
 function markAllNotificationsRead() {
     sellerNotifications = sellerNotifications.map(n => Object.assign({}, n, { read: true }));
     saveSellerNotifications();
     renderSellerNotifications();
+    sellerNotifications.forEach(n => syncNotificationToCloud(n));
 }
 
 function renderSellerNotifications() {
@@ -390,6 +579,7 @@ function saveSellerBulkSettings() {
         localStorage.setItem("karigar_bulk_settings", JSON.stringify(sellerBulkSettings));
     } catch (e) {}
 
+    syncBulkSettingsToCloud(sellerBulkSettings);
     syncBulkSettingsUI();
     alert(`✓ Bulk order terms updated: Min ${moq} pcs · ${leadDays} days lead time.`);
 }
@@ -419,14 +609,15 @@ function parseBulkLinesToProducts(rawText) {
             price,
             category,
             stock,
-            image: currentProcessedImage || null
+            image: currentProcessedImage || null,
+            createdAt: Date.now() + index
         });
     });
 
     return created;
 }
 
-function publishBulkProducts() {
+async function publishBulkProducts() {
     const textarea = document.getElementById("bulkProductsInput");
     const rawText = textarea ? textarea.value : "";
     const newItems = parseBulkLinesToProducts(rawText);
@@ -441,10 +632,14 @@ function publishBulkProducts() {
         localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
     } catch (e) {}
 
+    for (const item of newItems) {
+        await syncProductToCloud(item);
+    }
+
     renderCustomProductsToBuyerGrid();
     if (textarea) textarea.value = "";
 
-    alert(`🎉 Published ${newItems.length} product(s) in bulk! They are now live in the catalog.`);
+    alert(`🎉 Published ${newItems.length} product(s) in bulk! They are now live across all browsers and Incognito.`);
 }
 
 function handleBulkCsvUpload(event) {
@@ -507,10 +702,18 @@ function renderSellerBulkOrders() {
 }
 
 function updateBulkRequestStatus(requestId, status) {
-    bulkOrdersList = bulkOrdersList.map(item => item.id === requestId ? Object.assign({}, item, { status }) : item);
+    let updatedReq = null;
+    bulkOrdersList = bulkOrdersList.map(item => {
+        if (item.id === requestId) {
+            updatedReq = Object.assign({}, item, { status });
+            return updatedReq;
+        }
+        return item;
+    });
     try {
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
     } catch (e) {}
+    if (updatedReq) syncBulkOrderToCloud(updatedReq);
     renderSellerBulkOrders();
 }
 
@@ -544,13 +747,16 @@ function handleBulkOrderSubmit(event) {
         qty,
         notes,
         buyerName,
-        status: "Pending"
+        status: "Pending",
+        createdAt: Date.now()
     };
 
     bulkOrdersList.unshift(newBulkReq);
     try {
         localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
     } catch (e) {}
+
+    syncBulkOrderToCloud(newBulkReq);
 
     addSellerNotification(
         `New Bulk Quote Request (${qty} pcs)`,
@@ -1288,6 +1494,7 @@ function deleteCustomProduct(productId) {
     try {
         localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
     } catch (e) {}
+    deleteProductFromCloud(productId);
     renderCustomProductsToBuyerGrid();
 }
 
@@ -1357,7 +1564,7 @@ function renderCustomProductsToBuyerGrid() {
     filterBuyerProducts();
 }
 
-function publishSellerProduct() {
+async function publishSellerProduct() {
     const nameElem = document.getElementById("productName");
     const descElem = document.getElementById("productDescription");
     const priceElem = document.getElementById("recommendedPrice");
@@ -1377,7 +1584,8 @@ function publishSellerProduct() {
         price: numericPrice,
         category: category,
         stock: userStock,
-        image: currentProcessedImage || null
+        image: currentProcessedImage || null,
+        createdAt: Date.now()
     };
 
     customSellerProducts.unshift(newProduct);
@@ -1385,11 +1593,12 @@ function publishSellerProduct() {
         localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
     } catch (e) {}
 
+    await syncProductToCloud(newProduct);
     renderCustomProductsToBuyerGrid();
 
     alert(
         `🎉 Product Published Successfully!\n\n` +
-        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live for Buyers in Available Handmade Crafts.`
+        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live in Cloud Firestore for all Buyers (including Incognito & GitHub Pages).`
     );
 }
 
@@ -1497,7 +1706,7 @@ function closeOrderModal() {
     if (modal) modal.classList.add("hidden");
 }
 
-function handleOrderSubmit(event) {
+async function handleOrderSubmit(event) {
     event.preventDefault();
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
@@ -1522,6 +1731,7 @@ function handleOrderSubmit(event) {
         try {
             localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
         } catch (e) {}
+        await syncProductToCloud(targetProd);
         renderCustomProductsToBuyerGrid();
     }
 
@@ -2268,6 +2478,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         updateUIRole();
     }
 
+    initCloudRealtimeSync();
     renderCustomProductsToBuyerGrid();
     renderSellerBulkOrders();
     renderSellerNotifications();
