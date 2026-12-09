@@ -37,12 +37,14 @@ let isSellerAadhaarValid = false;
 let verifiedEmailsList = [];
 let lockedSellerEmails = [];
 let savedUserAddress = "";
+let savedBuyerPhone = "";
 try {
     const savedEmails = localStorage.getItem("karigar_verified_emails");
     if (savedEmails) verifiedEmailsList = JSON.parse(savedEmails);
     const savedLocked = localStorage.getItem("karigar_locked_seller_emails");
     if (savedLocked) lockedSellerEmails = JSON.parse(savedLocked);
     savedUserAddress = localStorage.getItem("karigar_user_address") || "";
+    savedBuyerPhone = localStorage.getItem("karigar_buyer_phone") || "";
 } catch (e) {}
 
 function getDefaultAddress() {
@@ -61,6 +63,15 @@ function setSavedAddress(addr) {
     if (currentUser) {
         currentUser.address = clean;
     }
+}
+
+function setSavedBuyerPhone(phone) {
+    const clean = (phone || "").trim();
+    if (!clean) return;
+    savedBuyerPhone = clean;
+    try {
+        localStorage.setItem("karigar_buyer_phone", clean);
+    } catch (e) {}
 }
 
 function isEmailAlreadyVerified(email) {
@@ -338,6 +349,7 @@ async function syncBulkOrderToCloud(bulkObj) {
             id: String(bulkObj.id),
             target: String(bulkObj.target || ""),
             qty: Number(bulkObj.qty || 20),
+            buyerPhone: String(bulkObj.buyerPhone || ""),
             notes: String(bulkObj.notes || ""),
             buyerName: String(bulkObj.buyerName || "Buyer"),
             status: String(bulkObj.status || "Pending"),
@@ -689,7 +701,7 @@ function renderSellerBulkOrders() {
     listEl.innerHTML = bulkOrdersList.map(req => `
         <div style="border: 1px solid var(--border); border-radius: 14px; padding: 16px; background: #fcfbf8; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
             <div>
-                <strong>${req.target}</strong> · <span style="font-size: 12px; color: var(--text-light);">Qty: <strong>${req.qty} pcs</strong> · Buyer: ${req.buyerName}</span>
+                <strong>${req.target}</strong> · <span style="font-size: 12px; color: var(--text-light);">Qty: <strong>${req.qty} pcs</strong> · Buyer: ${req.buyerName}${req.buyerPhone ? ` · Phone: <strong>${req.buyerPhone}</strong>` : ""}</span>
                 <div style="font-size: 12px; color: var(--text-light); margin-top: 4px;">${req.notes}</div>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -721,10 +733,12 @@ function openBulkOrderModal(targetLabel) {
     const modal = document.getElementById("bulkOrderModal");
     const targetInput = document.getElementById("bulkTargetName");
     const qtyInput = document.getElementById("bulkQtyInput");
+    const phoneInput = document.getElementById("bulkBuyerPhone");
     const notesInput = document.getElementById("bulkNotesInput");
 
     if (targetInput) targetInput.value = targetLabel || "Bulk Craft Order";
     if (qtyInput) qtyInput.value = String(sellerBulkSettings.moq || 20);
+    if (phoneInput) phoneInput.value = savedBuyerPhone;
     if (notesInput) notesInput.value = "";
     if (modal) modal.classList.remove("hidden");
 }
@@ -738,13 +752,24 @@ function handleBulkOrderSubmit(event) {
     event.preventDefault();
     const target = document.getElementById("bulkTargetName")?.value || "Bulk Craft Order";
     const qty = Math.max(1, Number(document.getElementById("bulkQtyInput")?.value) || 20);
+    const phoneInput = document.getElementById("bulkBuyerPhone");
+    const buyerPhone = (phoneInput && phoneInput.value.trim()) || "";
     const notes = document.getElementById("bulkNotesInput")?.value.trim() || "";
     const buyerName = (currentUser && currentUser.name) || "Retailer Buyer";
+
+    if (!/^[6-9][0-9]{9}$/.test(buyerPhone)) {
+        alert("Please enter a valid 10-digit buyer mobile number.");
+        if (phoneInput) phoneInput.focus();
+        return;
+    }
+
+    setSavedBuyerPhone(buyerPhone);
 
     const newBulkReq = {
         id: "bulk_" + Date.now(),
         target,
         qty,
+        buyerPhone,
         notes,
         buyerName,
         status: "Pending",
@@ -759,8 +784,8 @@ function handleBulkOrderSubmit(event) {
     syncBulkOrderToCloud(newBulkReq);
 
     addSellerNotification(
-        `New Bulk Quote Request (${qty} pcs)`,
-        `${buyerName} requested ${qty} pcs for "${target}" — ${notes}`
+        `New Bulk Quote Request: ${target} (${qty} pcs)`,
+        `Buyer: ${buyerName} · Phone: ${buyerPhone} · Qty: ${qty} pcs · Notes: ${notes}`
     );
 
     renderSellerBulkOrders();
@@ -770,7 +795,8 @@ function handleBulkOrderSubmit(event) {
         `📦 Bulk Request Sent!\n\n` +
         `Target: ${target}\n` +
         `Quantity: ${qty} pcs\n` +
-        `Sent to Seller Bulk Orders queue.`
+        `Buyer: ${buyerName} (${buyerPhone})\n` +
+        `Sent to Seller Bulk Orders & Notifications.`
     );
 }
 
@@ -1682,6 +1708,7 @@ function orderProduct(name, price) {
     const nameInput = document.getElementById("orderProductName");
     const priceInput = document.getElementById("orderProductPrice");
     const qtyInput = document.getElementById("orderQuantity");
+    const phoneInput = document.getElementById("orderBuyerPhone");
     const savedBox = document.getElementById("orderSavedAddressBox");
     const addressInput = document.getElementById("orderAddress");
     const toggleBtn = document.getElementById("toggleChangeAddressBtn");
@@ -1691,6 +1718,7 @@ function orderProduct(name, price) {
     if (nameInput) nameInput.value = name;
     if (priceInput) priceInput.value = price;
     if (qtyInput) qtyInput.value = "1";
+    if (phoneInput) phoneInput.value = savedBuyerPhone;
     if (savedBox) savedBox.innerText = currentAddr;
     if (addressInput) {
         addressInput.value = currentAddr;
@@ -1711,9 +1739,19 @@ async function handleOrderSubmit(event) {
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
+    const phoneInput = document.getElementById("orderBuyerPhone");
+    const buyerPhone = (phoneInput && phoneInput.value.trim()) || "";
     const addressInput = document.getElementById("orderAddress");
     const typedAddr = (addressInput && addressInput.value.trim()) || "";
     const address = typedAddr || getDefaultAddress();
+
+    if (!/^[6-9][0-9]{9}$/.test(buyerPhone)) {
+        alert("Please enter a valid 10-digit buyer mobile number.");
+        if (phoneInput) phoneInput.focus();
+        return;
+    }
+
+    setSavedBuyerPhone(buyerPhone);
 
     if (typedAddr) {
         setSavedAddress(typedAddr);
@@ -1737,17 +1775,18 @@ async function handleOrderSubmit(event) {
 
     addSellerNotification(
         `New Order: ${name} (${qty} pcs)`,
-        `Ordered by ${buyerName} at ${price} each · Ship to: ${address}`
+        `Buyer: ${buyerName} · Phone: ${buyerPhone} · Price: ${price} each · Ship to: ${address}`
     );
 
     closeOrderModal();
 
     alert(
         `🎉 Order Placed Successfully!\n\n` +
-        `Item: ${name} (Qty: ${qty})\n` +
+        `Product: ${name} (Qty: ${qty})\n` +
+        `Buyer: ${buyerName} (${buyerPhone})\n` +
         `Price: ${price} each\n` +
         `Shipping to: ${address}\n\n` +
-        `We have notified the artisan maker to dispatch your authentic handcrafted order.`
+        `The artisan has been notified with your order and contact details.`
     );
 }
 
