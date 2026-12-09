@@ -38,7 +38,6 @@ let verifiedEmailsList = [];
 let lockedSellerEmails = [];
 let savedUserAddress = "";
 let savedBuyerPhone = "";
-let savedSellerUpiId = "artisan.craft@okicici";
 let savedSellerQrImage = "";
 
 try {
@@ -48,7 +47,6 @@ try {
     if (savedLocked) lockedSellerEmails = JSON.parse(savedLocked);
     savedUserAddress = localStorage.getItem("karigar_user_address") || "";
     savedBuyerPhone = localStorage.getItem("karigar_buyer_phone") || "";
-    savedSellerUpiId = localStorage.getItem("karigar_seller_upi_id") || "artisan.craft@okicici";
     savedSellerQrImage = localStorage.getItem("karigar_seller_qr_image") || "";
 } catch (e) {}
 
@@ -79,19 +77,32 @@ function setSavedBuyerPhone(phone) {
     } catch (e) {}
 }
 
-function setSavedSellerPaymentInfo(upiId, qrImage) {
-    const cleanUpi = (upiId || "").trim();
-    if (cleanUpi) {
-        savedSellerUpiId = cleanUpi;
-        try {
-            localStorage.setItem("karigar_seller_upi_id", cleanUpi);
-        } catch (e) {}
-    }
-    if (qrImage) {
-        savedSellerQrImage = qrImage;
-        try {
-            localStorage.setItem("karigar_seller_qr_image", qrImage);
-        } catch (e) {}
+function setSavedSellerQrImage(qrImage) {
+    if (!qrImage) return;
+    savedSellerQrImage = qrImage;
+    try {
+        localStorage.setItem("karigar_seller_qr_image", qrImage);
+    } catch (e) {}
+}
+
+function isMobileDeviceForUpi() {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || window.innerWidth <= 768;
+}
+
+function launchUpiAppOnMobile(appChoice, amountRupees, noteText) {
+    const cleanNote = encodeURIComponent(noteText || "KarigarAI Order");
+    const amt = encodeURIComponent(String(amountRupees || 1));
+    const upiUri = `upi://pay?pa=seller@upi&pn=KarigarAI%20Seller&am=${amt}&cu=INR&tn=${cleanNote}`;
+
+    if (/Android/i.test(navigator.userAgent || "")) {
+        const pkg = appChoice === "Paytm" ? "net.one97.paytm" : "com.google.android.apps.nbu.paisa.user";
+        const intentUrl = `intent://pay?pa=seller@upi&pn=KarigarAI%20Seller&am=${amt}&cu=INR&tn=${cleanNote}#Intent;scheme=upi;package=${pkg};end`;
+        window.location.href = intentUrl;
+        setTimeout(() => {
+            window.location.href = upiUri;
+        }, 500);
+    } else {
+        window.location.href = upiUri;
     }
 }
 
@@ -332,7 +343,6 @@ async function syncProductToCloud(productObj) {
             category: String(productObj.category || "textile"),
             stock: Math.max(0, Number(productObj.stock ?? 0)),
             image: safeImage || null,
-            sellerUpiId: String(productObj.sellerUpiId || savedSellerUpiId || "artisan.craft@okicici"),
             sellerQrImage: safeQrImage || null,
             createdAt: Number(productObj.createdAt || Date.now())
         }, { merge: true });
@@ -646,7 +656,6 @@ function parseBulkLinesToProducts(rawText) {
             category,
             stock,
             image: currentProcessedImage || null,
-            sellerUpiId: savedSellerUpiId,
             sellerQrImage: savedSellerQrImage || null,
             createdAt: Date.now() + index
         });
@@ -843,7 +852,6 @@ function syncRoleAddressFieldVisibility(role) {
     const buyerAddressBlock = document.getElementById("buyerAddressBlock");
     const sellerPaymentBlock = document.getElementById("sellerPaymentSetupBlock");
     const addressInput = document.getElementById("authUserAddress");
-    const upiInput = document.getElementById("sellerUpiIdInput");
     const qrWrap = document.getElementById("sellerQrPreviewWrap");
     const qrImg = document.getElementById("sellerQrPreviewImg");
     const isBuyer = role === "buyer";
@@ -862,10 +870,6 @@ function syncRoleAddressFieldVisibility(role) {
         } else {
             sellerPaymentBlock.classList.add("hidden");
         }
-    }
-
-    if (upiInput && !upiInput.value.trim()) {
-        upiInput.value = savedSellerUpiId;
     }
 
     if (qrWrap && qrImg && savedSellerQrImage) {
@@ -889,7 +893,7 @@ function handleSellerQrChange(event) {
     reader.onload = async function (e) {
         const compressed = await compressImageForFirestore(e.target.result, 320);
         if (compressed) {
-            setSavedSellerPaymentInfo(null, compressed);
+            setSavedSellerQrImage(compressed);
             const qrWrap = document.getElementById("sellerQrPreviewWrap");
             const qrImg = document.getElementById("sellerQrPreviewImg");
             if (qrImg) qrImg.src = compressed;
@@ -1319,13 +1323,10 @@ function quickLogin(role) {
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const addressInput = document.getElementById("authUserAddress");
-    const upiInput = document.getElementById("sellerUpiIdInput");
 
     if (role === "seller") {
         nameInput.value = "Ramesh Kumar (Artisan)";
         contactInput.value = "demo.seller@karigarai.in";
-        const sellerUpi = (upiInput && upiInput.value.trim()) || savedSellerUpiId;
-        setSavedSellerPaymentInfo(sellerUpi, null);
     } else {
         nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
         contactInput.value = "demo.buyer@karigarai.in";
@@ -1347,7 +1348,6 @@ function handleAuthSubmit(event) {
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const addressInput = document.getElementById("authUserAddress");
-    const upiInput = document.getElementById("sellerUpiIdInput");
     const otpInput = document.getElementById("otpInput");
 
     const name = nameInput ? nameInput.value.trim() : "User";
@@ -1373,13 +1373,9 @@ function handleAuthSubmit(event) {
 
     const effectiveRole = isSellerEmailLocked(normalizedEmail) ? "seller" : selectedRoleInModal;
 
-    if (effectiveRole === "seller") {
-        if (!isSellerAadhaarValid) {
-            alert("Error: Please upload a clear, valid ID card image before entering as Seller.");
-            return;
-        }
-        const sellerUpi = (upiInput && upiInput.value.trim()) || savedSellerUpiId;
-        setSavedSellerPaymentInfo(sellerUpi, null);
+    if (effectiveRole === "seller" && !isSellerAadhaarValid) {
+        alert("Error: Please upload a clear, valid ID card image before entering as Seller.");
+        return;
     }
 
     const address = effectiveRole === "buyer"
@@ -1413,8 +1409,7 @@ function applyUserLogin(role, name, contact, lockRole = false, address = "") {
         name,
         contact,
         roleLocked,
-        address: finalAddress,
-        upiId: finalRole === "seller" ? savedSellerUpiId : ""
+        address: finalAddress
     };
     saveActiveSession();
     updateUIRole();
@@ -1426,9 +1421,9 @@ function applyUserLogin(role, name, contact, lockRole = false, address = "") {
     alert(
         `Welcome, ${name}!\n\n` +
         `Logged in as ${roleName}.\n` +
-        (finalRole === "buyer" ? `Saved Delivery Address: ${finalAddress}\n\n` : `Direct Payment UPI ID: ${savedSellerUpiId}\n\n`) +
+        (finalRole === "buyer" ? `Saved Delivery Address: ${finalAddress}\n\n` : `QR Code Status: ${savedSellerQrImage ? "Uploaded" : "Not uploaded yet"}\n\n`) +
         (finalRole === "seller"
-            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready. Buyers will pay directly to your UPI / QR."
+            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready."
             : "Available artisan products and direct GPay / Paytm / COD ordering are ready.")
     );
 }
@@ -1482,7 +1477,7 @@ function updateUIRole() {
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
         notifText.innerHTML = isSeller
-            ? `Logged in as <strong>${currentUser.name} (${roleLocked ? "Locked Seller Mode" : "Seller Mode"})</strong> · Direct UPI: <strong>${savedSellerUpiId}</strong>`
+            ? `Logged in as <strong>${currentUser.name} (${roleLocked ? "Locked Seller Mode" : "Seller Mode"})</strong>. AI creator studio, dynamic pricing, and cataloger are active.`
             : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Pay directly via GPay, Paytm, or Cash on Delivery.`;
     }
 
@@ -1692,7 +1687,6 @@ async function publishSellerProduct() {
         category: category,
         stock: userStock,
         image: currentProcessedImage || null,
-        sellerUpiId: savedSellerUpiId,
         sellerQrImage: savedSellerQrImage || null,
         createdAt: Date.now()
     };
@@ -1707,8 +1701,7 @@ async function publishSellerProduct() {
 
     alert(
         `🎉 Product Published Successfully!\n\n` +
-        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs)\n` +
-        `Direct Seller UPI: ${newProduct.sellerUpiId}`
+        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live in Cloud Firestore for all Buyers (including Incognito & GitHub Pages).`
     );
 }
 
@@ -1792,19 +1785,6 @@ function getSelectedPaymentMethod() {
     return checked ? checked.value : "GPay";
 }
 
-function copySellerUpiId() {
-    const upiText = document.getElementById("displaySellerUpiId")?.innerText || savedSellerUpiId;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(upiText).then(() => {
-            alert(`✓ Copied Seller UPI ID: ${upiText}\nPaste it in GPay or Paytm to pay directly.`);
-        }).catch(() => {
-            alert(`Seller UPI ID: ${upiText}`);
-        });
-    } else {
-        alert(`Seller UPI ID: ${upiText}`);
-    }
-}
-
 function updateOrderPaymentView() {
     const priceText = document.getElementById("orderProductPrice")?.value || "₹1,250";
     const unitPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
@@ -1818,32 +1798,52 @@ function updateOrderPaymentView() {
     const totalSpan = document.getElementById("orderTotalPayable");
     const codTotalSpan = document.getElementById("codTotalPayable");
     const appLabelSpan = document.getElementById("selectedUpiAppLabel");
-    const upiDisplay = document.getElementById("displaySellerUpiId");
+    const mobileTargetSpan = document.getElementById("mobileTargetAppName");
+    const mobileNotice = document.getElementById("mobileAppLaunchNotice");
     const qrContainer = document.getElementById("buyerSellerQrContainer");
     const qrImg = document.getElementById("buyerSellerQrImg");
+    const qrHint = document.getElementById("qrDeviceHint");
     const submitBtn = document.getElementById("orderConfirmSubmitBtn");
 
-    const sellerUpi = (activeOrderTargetProduct && activeOrderTargetProduct.sellerUpiId) || savedSellerUpiId;
     const sellerQr = (activeOrderTargetProduct && activeOrderTargetProduct.sellerQrImage) || savedSellerQrImage;
+    const onMobile = isMobileDeviceForUpi();
 
     if (totalSpan) totalSpan.innerText = formattedTotal;
     if (codTotalSpan) codTotalSpan.innerText = formattedTotal;
-    if (upiDisplay) upiDisplay.innerText = sellerUpi;
-
-    if (qrContainer && qrImg) {
-        if (sellerQr) {
-            qrImg.src = sellerQr;
-            qrContainer.classList.remove("hidden");
-        } else {
-            qrContainer.classList.add("hidden");
-        }
-    }
+    if (mobileTargetSpan) mobileTargetSpan.innerText = method;
 
     if (method === "GPay" || method === "Paytm") {
         if (upiBox) upiBox.classList.remove("hidden");
         if (codBox) codBox.classList.add("hidden");
         if (appLabelSpan) appLabelSpan.innerText = method;
-        if (submitBtn) submitBtn.innerText = `I Paid ${formattedTotal} via ${method} · Confirm Order`;
+
+        if (onMobile) {
+            if (mobileNotice) mobileNotice.classList.remove("hidden");
+            if (qrContainer) {
+                if (sellerQr) {
+                    qrImg.src = sellerQr;
+                    qrContainer.classList.remove("hidden");
+                    if (qrHint) qrHint.innerText = `Or scan Seller QR if ${method} app does not open automatically`;
+                } else {
+                    qrContainer.classList.add("hidden");
+                }
+            }
+            if (submitBtn) submitBtn.innerText = `Open ${method} & Confirm Order`;
+        } else {
+            if (mobileNotice) mobileNotice.classList.add("hidden");
+            if (qrContainer && qrImg) {
+                if (sellerQr) {
+                    qrImg.src = sellerQr;
+                    qrContainer.classList.remove("hidden");
+                    if (qrHint) qrHint.innerText = `Scan with ${method} on your phone to pay ${formattedTotal}`;
+                } else {
+                    qrContainer.classList.remove("hidden");
+                    qrImg.removeAttribute("src");
+                    if (qrHint) qrHint.innerText = "Seller has not uploaded a QR code yet.";
+                }
+            }
+            if (submitBtn) submitBtn.innerText = `I Paid ${formattedTotal} via ${method} · Confirm Order`;
+        }
     } else {
         if (upiBox) upiBox.classList.add("hidden");
         if (codBox) codBox.classList.remove("hidden");
@@ -1896,7 +1896,8 @@ async function handleOrderSubmit(event) {
     const price = document.getElementById("orderProductPrice")?.value || "";
     const unitPrice = Number(price.replace(/[^\d]/g, "")) || 1250;
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
-    const totalAmount = "₹" + (unitPrice * qty).toLocaleString("en-IN");
+    const totalNumber = unitPrice * qty;
+    const totalAmount = "₹" + totalNumber.toLocaleString("en-IN");
     const paymentMethod = getSelectedPaymentMethod();
     const upiRef = (document.getElementById("orderUpiRefInput")?.value || "").trim();
     const phoneInput = document.getElementById("orderBuyerPhone");
@@ -1911,15 +1912,15 @@ async function handleOrderSubmit(event) {
         return;
     }
 
-    const sellerUpi = (activeOrderTargetProduct && activeOrderTargetProduct.sellerUpiId) || savedSellerUpiId;
-
     if (paymentMethod === "GPay" || paymentMethod === "Paytm") {
+        if (isMobileDeviceForUpi()) {
+            launchUpiAppOnMobile(paymentMethod, totalNumber, `${name} (${qty} pcs)`);
+        }
         const confirmedPaid = confirm(
             `💳 Direct ${paymentMethod} Payment Confirmation\n\n` +
             `Amount: ${totalAmount}\n` +
-            `Paid to Seller UPI: ${sellerUpi}\n` +
             (upiRef ? `UPI Ref / UTR: ${upiRef}\n\n` : `\n`) +
-            `Have you transferred ${totalAmount} to the seller in ${paymentMethod}?`
+            `Have you completed the ${totalAmount} payment via ${paymentMethod} to the Seller?`
         );
         if (!confirmedPaid) return;
     }
@@ -1949,7 +1950,7 @@ async function handleOrderSubmit(event) {
     const paymentLabel =
         paymentMethod === "COD"
             ? `${totalAmount} (Cash on Delivery)`
-            : `Paid ${totalAmount} via ${paymentMethod} to ${sellerUpi}${upiRef ? ` · Ref: ${upiRef}` : ""}`;
+            : `Paid ${totalAmount} via ${paymentMethod}${upiRef ? ` · Ref: ${upiRef}` : ""}`;
 
     addSellerNotification(
         `New Order: ${name} (${qty} pcs) · ${paymentMethod}`,
@@ -1964,7 +1965,7 @@ async function handleOrderSubmit(event) {
         `Payment: ${paymentLabel}\n` +
         `Buyer: ${buyerName} (${buyerPhone})\n` +
         `Shipping to: ${address}\n\n` +
-        `Seller has been notified with your payment and delivery details.`
+        `Seller has been notified with your order and delivery details.`
     );
 }
 
