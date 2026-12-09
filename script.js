@@ -1703,6 +1703,44 @@ function toggleOrderAddressEdit() {
     }
 }
 
+function getSelectedPaymentMethod() {
+    const checked = document.querySelector('input[name="orderPaymentMethod"]:checked');
+    return checked ? checked.value : "GPay / UPI";
+}
+
+function updateOrderTotalDisplay() {
+    const priceText = document.getElementById("orderProductPrice")?.value || "₹1,250";
+    const unitPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
+    const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
+    const total = unitPrice * qty;
+    const formattedTotal = "₹" + total.toLocaleString("en-IN");
+
+    const method = getSelectedPaymentMethod();
+    const gpayBox = document.getElementById("gpayInfoBox");
+    const totalSpan = document.getElementById("orderTotalPayable");
+    const submitBtn = document.getElementById("orderConfirmSubmitBtn");
+
+    if (totalSpan) totalSpan.innerText = formattedTotal;
+
+    if (method === "GPay / UPI") {
+        if (gpayBox) {
+            gpayBox.style.borderColor = "#bbf7d0";
+            gpayBox.style.background = "#f0fdf4";
+            gpayBox.style.color = "#166534";
+            gpayBox.innerHTML = `Pay <strong>${formattedTotal}</strong> securely via GPay / UPI checkout.`;
+        }
+        if (submitBtn) submitBtn.innerText = `Pay ${formattedTotal} via GPay / UPI`;
+    } else {
+        if (gpayBox) {
+            gpayBox.style.borderColor = "#ebdec5";
+            gpayBox.style.background = "#fef6e7";
+            gpayBox.style.color = "#8b6528";
+            gpayBox.innerHTML = `Pay <strong>${formattedTotal}</strong> in cash upon doorstep delivery.`;
+        }
+        if (submitBtn) submitBtn.innerText = `Confirm Order (${formattedTotal} COD)`;
+    }
+}
+
 function orderProduct(name, price) {
     const modal = document.getElementById("orderModal");
     const nameInput = document.getElementById("orderProductName");
@@ -1726,6 +1764,7 @@ function orderProduct(name, price) {
     }
     if (toggleBtn) toggleBtn.innerText = "Change Address";
 
+    updateOrderTotalDisplay();
     if (modal) modal.classList.remove("hidden");
 }
 
@@ -1738,7 +1777,10 @@ async function handleOrderSubmit(event) {
     event.preventDefault();
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
     const price = document.getElementById("orderProductPrice")?.value || "";
+    const unitPrice = Number(price.replace(/[^\d]/g, "")) || 1250;
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
+    const totalAmount = "₹" + (unitPrice * qty).toLocaleString("en-IN");
+    const paymentMethod = getSelectedPaymentMethod();
     const phoneInput = document.getElementById("orderBuyerPhone");
     const buyerPhone = (phoneInput && phoneInput.value.trim()) || "";
     const addressInput = document.getElementById("orderAddress");
@@ -1749,6 +1791,16 @@ async function handleOrderSubmit(event) {
         alert("Please enter a valid 10-digit buyer mobile number.");
         if (phoneInput) phoneInput.focus();
         return;
+    }
+
+    if (paymentMethod === "GPay / UPI") {
+        const upiConfirmed = confirm(
+            `💳 Google Pay / UPI Checkout\n\n` +
+            `Product: ${name} (${qty} pcs)\n` +
+            `Total Payable: ${totalAmount}\n\n` +
+            `Click OK to complete your GPay / UPI payment.`
+        );
+        if (!upiConfirmed) return;
     }
 
     setSavedBuyerPhone(buyerPhone);
@@ -1773,9 +1825,13 @@ async function handleOrderSubmit(event) {
         renderCustomProductsToBuyerGrid();
     }
 
+    const paymentLabel = paymentMethod === "GPay / UPI"
+        ? `Paid ${totalAmount} via GPay / UPI`
+        : `${totalAmount} (Cash on Delivery)`;
+
     addSellerNotification(
-        `New Order: ${name} (${qty} pcs)`,
-        `Buyer: ${buyerName} · Phone: ${buyerPhone} · Price: ${price} each · Ship to: ${address}`
+        `New Order: ${name} (${qty} pcs) · ${paymentLabel}`,
+        `Buyer: ${buyerName} · Phone: ${buyerPhone} · Total: ${totalAmount} · Ship to: ${address}`
     );
 
     closeOrderModal();
@@ -1783,8 +1839,8 @@ async function handleOrderSubmit(event) {
     alert(
         `🎉 Order Placed Successfully!\n\n` +
         `Product: ${name} (Qty: ${qty})\n` +
+        `Payment: ${paymentLabel}\n` +
         `Buyer: ${buyerName} (${buyerPhone})\n` +
-        `Price: ${price} each\n` +
         `Shipping to: ${address}\n\n` +
         `The artisan has been notified with your order and contact details.`
     );
@@ -2435,7 +2491,7 @@ function collectTranslatableTextNodes() {
         for (let child = elem.firstChild; child; child = child.nextSibling) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.nodeValue.trim();
-                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦🔔]+$/.test(text);
+                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦🔔💳💵]+$/.test(text);
                 if (text.length > 1 && !isNumericOrSymbol) {
                     nodes.push(child);
                     if (!originalDomTexts.has(child)) {
