@@ -6,7 +6,6 @@
    - Cloud Firestore Real-Time Sync for Products, Orders, Bulk & Alerts
 =================================================================== */
 
-// Firebase Config (From Firebase Project: karigarai-1c185)
 const firebaseConfig = {
     apiKey: "AIzaSyAK0d0A4F4d25XZto9T0TLMFxzPWd8_v_Y",
     authDomain: "karigarai-1c185.firebaseapp.com",
@@ -17,13 +16,10 @@ const firebaseConfig = {
     measurementId: "G-9GRP6PV9G0"
 };
 
-// Razorpay Test Key (Replace with your live key_id after KYC activation)
 const RAZORPAY_KEY_ID = "rzp_test_1DP5mmOlF5G5ag";
-
-// Commission & Gateway Fee Rates
-const PLATFORM_COMMISSION_RATE = 0.05; // 5% KarigarAI Platform Commission
-const GATEWAY_FEE_RATE = 0.02;         // 2% Payment Gateway Fee
-const GATEWAY_GST_RATE = 0.18;         // 18% GST on Gateway Fee (= 2.36% effective)
+const PLATFORM_COMMISSION_RATE = 0.05;
+const GATEWAY_FEE_RATE = 0.02;
+const GATEWAY_GST_RATE = 0.18;
 
 let db = null;
 if (typeof firebase !== "undefined") {
@@ -35,7 +31,6 @@ if (typeof firebase !== "undefined") {
     }
 }
 
-// Google Apps Script Web App URL for 6-Digit Email OTP
 const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxPTmVFLmHt3gDOkSfT37CN3H9pXsrHmRObuBy-NcdSehFOVL__rR7g4NIib8__UBnA/exec";
 
 let generatedEmailOtp = null;
@@ -178,9 +173,7 @@ function loadActiveSession() {
     }
 }
 
-// Global User State
 let currentUser = null;
-
 let customSellerProducts = [];
 let customerOrdersList = [];
 let bulkOrdersList = [];
@@ -196,7 +189,6 @@ let originalDomTexts = new Map();
 let activeOrderTargetProduct = null;
 let activeDoorstepVerificationOrder = null;
 
-// Built-in UI Translation Dictionaries
 const UI_DICTIONARY = {
     hi: {
         "KarigarAI": "कारीगरAI",
@@ -242,12 +234,7 @@ try {
     if (savedBulkSettings) sellerBulkSettings = Object.assign(sellerBulkSettings, JSON.parse(savedBulkSettings));
     const savedNotifs = localStorage.getItem("karigar_seller_notifications");
     if (savedNotifs) sellerNotifications = JSON.parse(savedNotifs);
-} catch (e) {
-    console.warn("localStorage init error:", e);
-}
-
-
-/* ================= CLOUD FIRESTORE REAL-TIME SYNC ================= */
+} catch (e) {}
 
 function compressImageForFirestore(dataUrl, maxDim = 480) {
     if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
@@ -285,18 +272,14 @@ async function syncProductToCloud(productObj) {
             sellerQrImage: safeQrImage || null,
             createdAt: Number(productObj.createdAt || Date.now())
         }, { merge: true });
-    } catch (err) {
-        console.warn("Firestore product write warning:", err);
-    }
+    } catch (err) {}
 }
 
 async function deleteProductFromCloud(productId) {
     if (!db || !productId) return;
     try {
         await db.collection("products").doc(String(productId)).delete();
-    } catch (err) {
-        console.warn("Firestore product delete warning:", err);
-    }
+    } catch (err) {}
 }
 
 async function syncCustomerOrderToCloud(orderObj) {
@@ -323,9 +306,7 @@ async function syncCustomerOrderToCloud(orderObj) {
             sellerQrImage: safeQr || null,
             createdAt: Number(orderObj.createdAt || Date.now())
         }, { merge: true });
-    } catch (err) {
-        console.warn("Firestore order write warning:", err);
-    }
+    } catch (err) {}
 }
 
 async function syncNotificationToCloud(notifObj) {
@@ -340,9 +321,7 @@ async function syncNotificationToCloud(notifObj) {
             orderId: String(notifObj.orderId || ""),
             createdAt: Number(notifObj.createdAt || Date.now())
         }, { merge: true });
-    } catch (err) {
-        console.warn("Firestore notification write warning:", err);
-    }
+    } catch (err) {}
 }
 
 async function syncBulkOrderToCloud(bulkObj) {
@@ -358,9 +337,7 @@ async function syncBulkOrderToCloud(bulkObj) {
             status: String(bulkObj.status || "Pending"),
             createdAt: Number(bulkObj.createdAt || Date.now())
         }, { merge: true });
-    } catch (err) {
-        console.warn("Firestore bulk order write warning:", err);
-    }
+    } catch (err) {}
 }
 
 async function syncBulkSettingsToCloud(settingsObj) {
@@ -370,15 +347,12 @@ async function syncBulkSettingsToCloud(settingsObj) {
             moq: Number(settingsObj.moq || 20),
             leadDays: Number(settingsObj.leadDays || 7)
         }, { merge: true });
-    } catch (err) {
-        console.warn("Firestore bulk settings write warning:", err);
-    }
+    } catch (err) {}
 }
 
 function initCloudRealtimeSync() {
     if (!db) return;
 
-    // 1. Real-time Products
     db.collection("products").onSnapshot((snapshot) => {
         const cloudProducts = [];
         snapshot.forEach((doc) => {
@@ -395,7 +369,6 @@ function initCloudRealtimeSync() {
         renderCustomProductsToBuyerGrid();
     });
 
-    // 2. Real-time Orders (For Buyer Delivery OTP & Seller Doorstep Verification)
     db.collection("orders").onSnapshot((snapshot) => {
         const cloudOrders = [];
         snapshot.forEach((doc) => {
@@ -413,7 +386,6 @@ function initCloudRealtimeSync() {
         renderSellerNotifications();
     });
 
-    // 3. Real-time Seller Notifications
     db.collection("notifications").onSnapshot((snapshot) => {
         const cloudNotifs = [];
         snapshot.forEach((doc) => {
@@ -428,7 +400,6 @@ function initCloudRealtimeSync() {
         renderSellerNotifications();
     });
 
-    // 4. Real-time Bulk Orders
     db.collection("bulkOrders").onSnapshot((snapshot) => {
         const cloudBulk = [];
         snapshot.forEach((doc) => {
@@ -445,7 +416,6 @@ function initCloudRealtimeSync() {
         renderSellerBulkOrders();
     });
 
-    // 5. Real-time Bulk Settings
     db.collection("settings").doc("bulkTerms").onSnapshot((doc) => {
         if (doc.exists) {
             const data = doc.data() || {};
@@ -460,9 +430,6 @@ function initCloudRealtimeSync() {
         }
     });
 }
-
-
-/* ================= BUYER ORDERS & DOORSTEP DELIVERY OTP ================= */
 
 function saveCustomerOrders() {
     try {
@@ -601,7 +568,7 @@ async function completeDoorstepOrderDelivery() {
 
     addSellerNotification(
         `Doorstep OTP Verified & Delivered: ${activeDoorstepVerificationOrder.productName}`,
-        `Amount: ₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")} · Net Seller Payout: ₹${Number(activeDoorstepVerificationOrder.sellerNetPayout || 0).toLocaleString("en-IN")} (after 5% commission & gateway fee)`
+        `Amount: ₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")} · Net Seller Payout: ₹${Number(activeDoorstepVerificationOrder.sellerNetPayout || 0).toLocaleString("en-IN")}`
     );
 
     renderBuyerOrders();
@@ -609,9 +576,6 @@ async function completeDoorstepOrderDelivery() {
     closeDoorstepOtpModal();
     alert("✓ Buyer OTP Verified, Payment Confirmed & Order Marked Delivered!");
 }
-
-
-/* ================= SELLER ORDER NOTIFICATIONS (READ / UNREAD) ================= */
 
 function saveSellerNotifications() {
     try {
@@ -729,9 +693,6 @@ function renderSellerNotifications() {
         `;
     }).join("");
 }
-
-
-/* ================= BULK ORDERS & BULK PUBLISH (SELLER & BUYER) ================= */
 
 function syncBulkSettingsUI() {
     const moqInput = document.getElementById("sellerBulkMoqInput");
@@ -976,9 +937,6 @@ function handleBulkOrderSubmit(event) {
         `Buyer: ${buyerName} (${buyerPhone})`
     );
 }
-
-
-/* ================= USER AUTH, EMAIL OTP & SELLER TERMS & CONDITIONS GATE ================= */
 
 let selectedRoleInModal = "seller";
 
@@ -1292,7 +1250,6 @@ async function handleSellerAadhaarChange(event) {
             selectedEl.innerHTML = `✓ Verified Valid Card: <span id="sellerAadhaarFileName">${file.name}</span>`;
         }
     } catch (err) {
-        console.error("ID verification error:", err);
         showAadhaarError("Error: Could not read image. Upload a valid card.");
         event.target.value = "";
     }
@@ -1363,7 +1320,6 @@ async function sendEmailOtp() {
         }
         if (sendBtn) sendBtn.innerText = "Resend OTP";
     } catch (error) {
-        console.error("OTP send error:", error);
         if (statusText) {
             statusText.style.color = "#dc2626";
             statusText.innerText = "Could not send OTP: " + error.message;
@@ -1475,7 +1431,6 @@ async function loginWithGoogle() {
             await firebase.auth().signInWithRedirect(provider);
             return;
         }
-        console.error("Google Sign-In Error:", error);
         alert("Google Sign-In failed: " + error.message);
     }
 }
@@ -1608,18 +1563,6 @@ function applyUserLogin(role, name, contact, lockRole = false, address = "") {
     };
     saveActiveSession();
     updateUIRole();
-
-    const roleName = roleLocked
-        ? "Artisan / Seller (Terms Accepted · Role Locked)"
-        : (finalRole === "seller" ? "Artisan / Seller (Terms Accepted)" : "Buyer / Retailer");
-
-    alert(
-        `Welcome, ${name}!\n\n` +
-        `Logged in as ${roleName}.\n` +
-        (finalRole === "seller"
-            ? "Seller Terms & Conditions accepted (5% platform commission + gateway fee auto-split active)."
-            : `Saved Delivery Address: ${finalAddress}\n\nGateway checkout & Doorstep OTP verification are ready.`)
-    );
 }
 
 function updateUIRole() {
@@ -1656,9 +1599,7 @@ function updateUIRole() {
         roleBadge.style.color = isSeller ? "#8b6528" : "#2f6f4e";
     }
 
-    if (switchBtn) {
-        switchBtn.style.display = roleLocked ? "none" : "";
-    }
+    if (switchBtn) switchBtn.style.display = roleLocked ? "none" : "";
     if (buyerCard) {
         buyerCard.style.opacity = roleLocked ? "0.45" : "1";
         buyerCard.style.pointerEvents = roleLocked ? "none" : "auto";
@@ -1722,9 +1663,7 @@ function updateUIRole() {
         el.classList.toggle("hidden", !isBuyer);
     });
 
-    if (!isSeller) {
-        hideAllWorkspaces();
-    }
+    if (!isSeller) hideAllWorkspaces();
 
     renderCustomProductsToBuyerGrid();
     renderBuyerOrders();
@@ -1741,31 +1680,16 @@ function handleHeroAction() {
         openStudio();
     } else {
         const prodSec = document.getElementById("buyerFilterSection") || document.getElementById("productsSection");
-        if (prodSec) {
-            prodSec.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+        if (prodSec) prodSec.scrollIntoView({ behavior: "smooth", block: "start" });
     }
 }
-
-
-/* ================= BUYER SOURCING & ORDERING ================= */
 
 function detectCraftCategory(nameText) {
     const lower = (nameText || "").toLowerCase();
     if (lower.includes("bamboo") || lower.includes("cane") || lower.includes("basket") || lower.includes("tray") || lower.includes("மூங்கில்") || lower.includes("பிரம்பு")) {
         return "bamboo";
     }
-    if (
-        lower.includes("saree") ||
-        lower.includes("silk") ||
-        lower.includes("cotton") ||
-        lower.includes("loom") ||
-        lower.includes("shirt") ||
-        lower.includes("kurta") ||
-        lower.includes("cloth") ||
-        lower.includes("சேலை") ||
-        lower.includes("பருத்தி")
-    ) {
+    if (lower.includes("saree") || lower.includes("silk") || lower.includes("cotton") || lower.includes("loom") || lower.includes("shirt") || lower.includes("kurta") || lower.includes("cloth") || lower.includes("சேலை") || lower.includes("பருத்தி")) {
         return "textile";
     }
     if (lower.includes("pot") || lower.includes("terracotta") || lower.includes("clay") || lower.includes("vase") || lower.includes("பானை") || lower.includes("மட்பாண்ட")) {
@@ -1792,7 +1716,6 @@ function renderCustomProductsToBuyerGrid() {
     if (!grid) return;
 
     grid.innerHTML = "";
-
     const isSeller = !currentUser || currentUser.role === "seller";
 
     if (!customSellerProducts || customSellerProducts.length === 0) {
@@ -1887,12 +1810,11 @@ async function publishSellerProduct() {
     renderCustomProductsToBuyerGrid();
 
     const split = calculateOrderFinancialSplit(numericPrice);
-
     alert(
         `🎉 Product Published Successfully!\n\n` +
         `Product: "${newProduct.name}"\n` +
         `Listing Price: ₹${numericPrice.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs\n` +
-        `Estimated Net Seller Payout per unit: ₹${split.sellerNetPayout.toLocaleString("en-IN")} (after 5% commission & gateway fee).`
+        `Net Seller Payout per unit: ₹${split.sellerNetPayout.toLocaleString("en-IN")}`
     );
 }
 
@@ -1920,7 +1842,6 @@ function filterBuyerProducts() {
         const cardName = (card.getAttribute("data-name") || "").toLowerCase();
         const cardTitle = (card.querySelector("h3")?.innerText || "").toLowerCase();
         const cardDesc = (card.querySelector("p")?.innerText || "").toLowerCase();
-
         const combinedText = `${cardName} ${cardTitle} ${cardDesc} ${cardCategory}`;
 
         const matchesCategory = activeCategoryFilter === "all" || cardCategory === activeCategoryFilter;
@@ -1936,9 +1857,7 @@ function filterBuyerProducts() {
 
     if (noResultsBox) {
         if (visibleCount === 0) {
-            noResultsBox.innerText = rawSearch
-                ? `No results found for "${rawSearch}"`
-                : "No results found";
+            noResultsBox.innerText = rawSearch ? `No results found for "${rawSearch}"` : "No results found";
             noResultsBox.classList.remove("hidden");
             noResultsBox.style.display = "block";
         } else {
@@ -2057,15 +1976,13 @@ function triggerRazorpayGateway(amountRupees, productName, buyerName, buyerPhone
             `Product: ${productName}\n\n` +
             `Click OK to simulate successful payment & automatic commission split.`
         );
-        if (proceedSimulated) {
-            onSuccessCallback("pay_demo_" + Date.now());
-        }
+        if (proceedSimulated) onSuccessCallback("pay_demo_" + Date.now());
         return;
     }
 
     const options = {
         key: RAZORPAY_KEY_ID,
-        amount: Math.round(amountRupees * 100), // in paise
+        amount: Math.round(amountRupees * 100),
         currency: "INR",
         name: "KarigarAI Marketplace",
         description: productName,
@@ -2078,9 +1995,7 @@ function triggerRazorpayGateway(amountRupees, productName, buyerName, buyerPhone
             platform_commission_percent: "5%",
             settlement_type: "auto_split"
         },
-        theme: {
-            color: "#8b6528"
-        },
+        theme: { color: "#8b6528" },
         handler: function (response) {
             const paymentId = (response && response.razorpay_payment_id) || ("pay_" + Date.now());
             onSuccessCallback(paymentId);
@@ -2091,7 +2006,6 @@ function triggerRazorpayGateway(amountRupees, productName, buyerName, buyerPhone
         const rzp = new Razorpay(options);
         rzp.open();
     } catch (err) {
-        console.warn("Razorpay checkout fallback:", err);
         onSuccessCallback("pay_sim_" + Date.now());
     }
 }
@@ -2195,9 +2109,7 @@ async function handleOrderSubmit(event) {
     }
 
     setSavedBuyerPhone(buyerPhone);
-    if (typedAddr) {
-        setSavedAddress(typedAddr);
-    }
+    if (typedAddr) setSavedAddress(typedAddr);
 
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
@@ -2232,15 +2144,8 @@ async function handleOrderSubmit(event) {
     }
 }
 
-
-/* ================= WORKSPACE SHOW/HIDE (SELLER) ================= */
-
 function hideAllWorkspaces() {
-    document
-        .querySelectorAll(".workspace")
-        .forEach(section => {
-            section.classList.add("hidden");
-        });
+    document.querySelectorAll(".workspace").forEach(section => section.classList.add("hidden"));
 }
 
 function openWorkspace(id) {
@@ -2251,17 +2156,11 @@ function openWorkspace(id) {
     }
 
     hideAllWorkspaces();
-
     const section = document.getElementById(id);
-
     if (section) {
         section.classList.remove("hidden");
-
         setTimeout(() => {
-            section.scrollIntoView({
-                behavior: "smooth",
-                block: "start"
-            });
+            section.scrollIntoView({ behavior: "smooth", block: "start" });
         }, 100);
     }
 }
@@ -2270,39 +2169,17 @@ function closeWorkspace() {
     hideAllWorkspaces();
 }
 
-
-/* ================= QUICK ACTIONS ================= */
-
-function openStudio() {
-    openWorkspace("studio");
-}
-
-function openCatalog() {
-    openWorkspace("catalog");
-}
-
-function openPricing() {
-    openWorkspace("pricing");
-}
-
-function openBulkOrders() {
-    renderSellerBulkOrders();
-    openWorkspace("bulkWorkspace");
-}
-
-function openMarket() {
-    openWorkspace("market");
-}
-
-
-/* ================= IMAGE PREVIEW ================= */
+function openStudio() { openWorkspace("studio"); }
+function openCatalog() { openWorkspace("catalog"); }
+function openPricing() { openWorkspace("pricing"); }
+function openBulkOrders() { renderSellerBulkOrders(); openWorkspace("bulkWorkspace"); }
+function openMarket() { openWorkspace("market"); }
 
 function previewImage(event) {
     const file = event.target.files[0];
     if (!file) return;
 
     const reader = new FileReader();
-
     reader.onload = function(e) {
         const preview = document.getElementById("preview");
         const message = document.getElementById("uploadMessage");
@@ -2314,12 +2191,8 @@ function previewImage(event) {
         preview.classList.remove("hidden");
         message.classList.add("hidden");
     };
-
     reader.readAsDataURL(file);
 }
-
-
-/* ================= REAL CLIENT-SIDE AI IMAGE PROCESSING ================= */
 
 function loadImageElement(src) {
     return new Promise((resolve, reject) => {
@@ -2334,10 +2207,8 @@ function loadImageElement(src) {
 function applyBackgroundRemoval(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
-
     const w = imageElement.naturalWidth || imageElement.width || 600;
     const h = imageElement.naturalHeight || imageElement.height || 600;
-
     canvas.width = w;
     canvas.height = h;
     ctx.drawImage(imageElement, 0, 0, w, h);
@@ -2366,21 +2237,15 @@ function applyBackgroundRemoval(imageElement) {
     const bgR = sampleR / count;
     const bgG = sampleG / count;
     const bgB = sampleB / count;
-
     const strictThreshold = 30;
     const featherThreshold = 60;
 
     for (let i = 0; i < data.length; i += 4) {
-        const r = data[i];
-        const g = data[i+1];
-        const b = data[i+2];
-
         const dist = Math.sqrt(
-            Math.pow(r - bgR, 2) +
-            Math.pow(g - bgG, 2) +
-            Math.pow(b - bgB, 2)
+            Math.pow(data[i] - bgR, 2) +
+            Math.pow(data[i+1] - bgG, 2) +
+            Math.pow(data[i+2] - bgB, 2)
         );
-
         if (dist < strictThreshold) {
             data[i+3] = 0;
         } else if (dist < featherThreshold) {
@@ -2396,10 +2261,8 @@ function applyBackgroundRemoval(imageElement) {
 function applyLightingCorrection(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
-
     const w = imageElement.naturalWidth || imageElement.width || 600;
     const h = imageElement.naturalHeight || imageElement.height || 600;
-
     canvas.width = w;
     canvas.height = h;
     ctx.drawImage(imageElement, 0, 0, w, h);
@@ -2425,28 +2288,11 @@ function applyLightingCorrection(imageElement) {
     const rangeG = Math.max(1, maxG - minG);
     const rangeB = Math.max(1, maxB - minB);
 
-    const contrastFactor = 1.16;
-    const brightnessOffset = 14;
-    const vibranceFactor = 1.15;
-
     for (let i = 0; i < data.length; i += 4) {
         if (data[i + 3] === 0) continue;
-
-        let r = ((data[i] - minR) / rangeR) * 255;
-        let g = ((data[i + 1] - minG) / rangeG) * 255;
-        let b = ((data[i + 2] - minB) / rangeB) * 255;
-
-        r = (r - 128) * contrastFactor + 128 + brightnessOffset;
-        g = (g - 128) * contrastFactor + 128 + brightnessOffset;
-        b = (b - 128) * contrastFactor + 128 + brightnessOffset;
-
-        const avg = (r + g + b) / 3;
-        const maxChan = Math.max(r, g, b);
-        const satAmt = ((maxChan - avg) / 255) * vibranceFactor;
-        r += (r - avg) * satAmt;
-        g += (g - avg) * satAmt;
-        b += (b - avg) * satAmt;
-
+        let r = (((data[i] - minR) / rangeR) * 255 - 128) * 1.16 + 142;
+        let g = (((data[i + 1] - minG) / rangeG) * 255 - 128) * 1.16 + 142;
+        let b = (((data[i + 2] - minB) / rangeB) * 255 - 128) * 1.16 + 142;
         data[i] = Math.min(255, Math.max(0, Math.round(r)));
         data[i + 1] = Math.min(255, Math.max(0, Math.round(g)));
         data[i + 2] = Math.min(255, Math.max(0, Math.round(b)));
@@ -2460,7 +2306,6 @@ function applyEcommerceFormat(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
     const targetSize = 1000;
-
     canvas.width = targetSize;
     canvas.height = targetSize;
 
@@ -2469,28 +2314,18 @@ function applyEcommerceFormat(imageElement) {
 
     const origW = imageElement.naturalWidth || imageElement.width || 600;
     const origH = imageElement.naturalHeight || imageElement.height || 600;
-
-    const maxContentSize = targetSize * 0.84;
-    const scale = Math.min(maxContentSize / origW, maxContentSize / origH);
-
+    const scale = Math.min((targetSize * 0.84) / origW, (targetSize * 0.84) / origH);
     const drawW = origW * scale;
     const drawH = origH * scale;
     const drawX = (targetSize - drawW) / 2;
     const drawY = (targetSize - drawH) / 2;
 
-    ctx.save();
-    ctx.shadowColor = "rgba(0, 0, 0, 0.08)";
-    ctx.shadowBlur = 24;
-    ctx.shadowOffsetY = 12;
     ctx.drawImage(imageElement, drawX, drawY, drawW, drawH);
-    ctx.restore();
-
     return canvas.toDataURL("image/png");
 }
 
 async function enhanceImage() {
     const preview = document.getElementById("preview");
-
     if (preview.classList.contains("hidden") || !preview.src) {
         alert("Please upload a product image first.");
         return;
@@ -2500,14 +2335,9 @@ async function enhanceImage() {
     button.innerText = "✦ AI Enhancing...";
     button.disabled = true;
 
-    const bgToggle = document.getElementById("bgRemovalToggle");
-    const lightToggle = document.getElementById("lightingToggle");
-    const ecomToggle = document.getElementById("ecommerceToggle");
-
-    const doBgRemoval = bgToggle ? bgToggle.checked : true;
-    const doLighting = lightToggle ? lightToggle.checked : true;
-    const doEcommerce = ecomToggle ? ecomToggle.checked : true;
-
+    const doBgRemoval = document.getElementById("bgRemovalToggle")?.checked ?? true;
+    const doLighting = document.getElementById("lightingToggle")?.checked ?? true;
+    const doEcommerce = document.getElementById("ecommerceToggle")?.checked ?? true;
     const completedSteps = [];
 
     try {
@@ -2519,13 +2349,11 @@ async function enhanceImage() {
             imgElem = await loadImageElement(currentSrc);
             completedSteps.push("✓ Background removed");
         }
-
         if (doLighting) {
             currentSrc = applyLightingCorrection(imgElem);
             imgElem = await loadImageElement(currentSrc);
             completedSteps.push("✓ Lighting corrected");
         }
-
         if (doEcommerce) {
             currentSrc = applyEcommerceFormat(imgElem);
             completedSteps.push("✓ E-commerce format optimized (1000×1000)");
@@ -2533,49 +2361,30 @@ async function enhanceImage() {
 
         preview.src = currentSrc;
         currentProcessedImage = currentSrc;
-
         button.innerText = "✓ AI Enhancement Complete";
         button.disabled = false;
-
-        const summary = completedSteps.length > 0
-            ? completedSteps.join("\n")
-            : "No enhancements selected.";
-
-        setTimeout(() => {
-            alert(`AI enhancement completed!\n\n${summary}`);
-        }, 150);
-
+        setTimeout(() => alert(`AI enhancement completed!\n\n${completedSteps.join("\n")}`), 150);
     } catch (err) {
-        console.error("AI enhancement error:", err);
         button.innerText = "✦ Enhance with AI";
         button.disabled = false;
-        alert("AI enhancement notice: Partial processing applied. Your original image is preserved.");
+        alert("AI enhancement notice: Partial processing applied.");
     }
 }
-
-
-/* ================= TRANSLATION, VOICE & CATALOGER ================= */
 
 async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
     if (!text || !text.trim()) return text;
     const clean = text.trim();
     const tLang = (targetLang || "en").split("-")[0];
     const sLang = (sourceLang || "en").split("-")[0];
-
     if (tLang === sLang) return clean;
-
-    if (i18nCache[tLang] && i18nCache[tLang][clean]) {
-        return i18nCache[tLang][clean];
-    }
+    if (i18nCache[tLang] && i18nCache[tLang][clean]) return i18nCache[tLang][clean];
 
     try {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 4000);
-
         const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${sLang}|${tLang}`;
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(timeoutId);
-
         if (res.ok) {
             const data = await res.json();
             const translated = data?.responseData?.translatedText;
@@ -2586,29 +2395,24 @@ async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
             }
         }
     } catch (e) {}
-
     return clean;
 }
 
 function startVoice() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
     if (!SpeechRecognition) {
         alert("Voice recognition is not supported in this browser.");
         return;
     }
 
     const recognition = new SpeechRecognition();
-    const inputLangElem = document.getElementById("inputLanguage");
-    const selectedInputLang = inputLangElem ? inputLangElem.value : "ta-IN";
-
+    const selectedInputLang = document.getElementById("inputLanguage")?.value || "ta-IN";
     recognition.lang = selectedInputLang;
     recognition.interimResults = false;
     recognition.continuous = false;
 
     const button = document.querySelector(".mic-btn");
     const translatingIndicator = document.getElementById("voiceTranslatingState");
-
     button.innerText = "●";
     recognition.start();
 
@@ -2616,7 +2420,6 @@ function startVoice() {
         const transcript = event.results[0][0].transcript;
         document.getElementById("productDescription").value = transcript;
         button.innerText = "🎙";
-
         if (translatingIndicator) translatingIndicator.classList.remove("hidden");
 
         try {
@@ -2624,7 +2427,6 @@ function startVoice() {
                 translateTextClientSide(transcript, "en", selectedInputLang),
                 translateTextClientSide(transcript, "hi", selectedInputLang)
             ]);
-
             voiceTranslationData = {
                 original: transcript,
                 english: enTranslation || transcript,
@@ -2647,13 +2449,9 @@ function startVoice() {
 }
 
 async function generateCatalog() {
-    const nameInput = document.getElementById("productName");
-    const descInput = document.getElementById("productDescription");
-    const inputLangElem = document.getElementById("inputLanguage");
-
-    const name = nameInput ? nameInput.value.trim() : "";
-    const description = descInput ? descInput.value.trim() : "";
-    const selectedInputLang = inputLangElem ? inputLangElem.value : "en-IN";
+    const name = document.getElementById("productName")?.value.trim() || "";
+    const description = document.getElementById("productDescription")?.value.trim() || "";
+    const selectedInputLang = document.getElementById("inputLanguage")?.value || "en-IN";
 
     if (!name) {
         alert("Please enter or describe your product.");
@@ -2668,11 +2466,7 @@ async function generateCatalog() {
 
     resultName.innerText = name;
 
-    let enName = name;
-    let hiName = name;
-    let enDesc = description;
-    let hiDesc = description;
-
+    let enName = name, hiName = name, enDesc = description, hiDesc = description;
     if (voiceTranslationData && voiceTranslationData.original === description && voiceTranslationData.english) {
         enDesc = voiceTranslationData.english;
         hiDesc = voiceTranslationData.hindi;
@@ -2689,15 +2483,8 @@ async function generateCatalog() {
         hiDesc = tHiDesc || description;
     }
 
-    english.innerText =
-        `Discover our beautifully handcrafted ${enName}, ` +
-        `created by skilled Indian artisans using traditional craftsmanship. ` +
-        `${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."}`;
-
-    hindi.innerText =
-        `यह सुंदर हस्तनिर्मित ${hiName} ` +
-        `कुशल भारतीय कारीगरों द्वारा पारंपरिक शिल्प कौशल से बनाया गया है। ` +
-        `${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"}`;
+    english.innerText = `Discover our beautifully handcrafted ${enName}, created by skilled Indian artisans using traditional craftsmanship. ${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."}`;
+    hindi.innerText = `यह सुंदर हस्तनिर्मित ${hiName} कुशल भारतीय कारीगरों द्वारा पारंपरिक शिल्प कौशल से बनाया गया है। ${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"}`;
 
     keywords.innerHTML = "";
     ["Handmade", "Indian Craft", "Traditional", "Artisan Made", "Eco Friendly", "Made in India"].forEach(keyword => {
@@ -2710,9 +2497,6 @@ async function generateCatalog() {
     result.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-
-/* ================= DYNAMIC PRICING (INCLUDES COMMISSION & GATEWAY FEE BUFFER) ================= */
-
 function calculatePrice() {
     const material = Number(document.getElementById("materialCost").value) || 0;
     const labour = Number(document.getElementById("labourCost").value) || 0;
@@ -2720,8 +2504,6 @@ function calculatePrice() {
 
     const totalCost = material + labour + other;
     const targetSellerMarginPrice = Math.round(totalCost * 1.25);
-
-    // Adjust upward by ~7.36% (5% commission + 2.36% gateway fee with GST) so seller retains full target profit
     const recommended = Math.round(targetSellerMarginPrice / (1 - (PLATFORM_COMMISSION_RATE + GATEWAY_FEE_RATE * (1 + GATEWAY_GST_RATE))));
     const split = calculateOrderFinancialSplit(recommended);
 
@@ -2729,32 +2511,16 @@ function calculatePrice() {
 
     const noteEl = document.getElementById("pricingSettlementNote");
     if (noteEl) {
-        noteEl.innerText =
-            `At ₹${recommended.toLocaleString("en-IN")}: Gateway Fee ₹${split.totalGatewayFee} + 5% Commission ₹${split.platformCommission} → Your Net Bank Payout: ₹${split.sellerNetPayout.toLocaleString("en-IN")}.`;
+        noteEl.innerText = `At ₹${recommended.toLocaleString("en-IN")}: Gateway Fee ₹${split.totalGatewayFee} + 5% Commission ₹${split.platformCommission} → Your Net Bank Payout: ₹${split.sellerNetPayout.toLocaleString("en-IN")}.`;
     }
 
     const range = document.querySelectorAll(".price-range strong");
-    const low = Math.round(recommended * 0.88);
-    const high = Math.round(recommended * 1.15);
-
     if (range.length >= 3) {
-        range[0].innerText = "₹" + low.toLocaleString("en-IN");
+        range[0].innerText = "₹" + Math.round(recommended * 0.88).toLocaleString("en-IN");
         range[1].innerText = "₹" + recommended.toLocaleString("en-IN");
-        range[2].innerText = "₹" + high.toLocaleString("en-IN");
+        range[2].innerText = "₹" + Math.round(recommended * 1.15).toLocaleString("en-IN");
     }
-
-    alert(
-        "AI Market & Fee Analysis Complete!\n\n" +
-        "Production Cost: ₹" + totalCost.toLocaleString("en-IN") +
-        "\nRecommended Listing Price: ₹" + recommended.toLocaleString("en-IN") +
-        "\nKarigarAI Commission (5%): ₹" + split.platformCommission +
-        "\nGateway Fee + GST (2.36%): ₹" + split.totalGatewayFee +
-        "\nNet Seller Payout: ₹" + split.sellerNetPayout.toLocaleString("en-IN")
-    );
 }
-
-
-/* ================= FULL-PAGE UI TRANSLATION ================= */
 
 function collectTranslatableTextNodes() {
     const containers = [
@@ -2791,25 +2557,19 @@ function collectTranslatableTextNodes() {
 }
 
 async function translateFullPage(targetLang) {
-    if (domTextNodes.length === 0) {
-        domTextNodes = collectTranslatableTextNodes();
-    }
+    if (domTextNodes.length === 0) domTextNodes = collectTranslatableTextNodes();
 
     if (targetLang === "en") {
         domTextNodes.forEach(node => {
-            if (originalDomTexts.has(node)) {
-                node.nodeValue = originalDomTexts.get(node);
-            }
+            if (originalDomTexts.has(node)) node.nodeValue = originalDomTexts.get(node);
         });
         return;
     }
 
     const targetDict = i18nCache[targetLang] || {};
-
     for (const node of domTextNodes) {
         const origRaw = originalDomTexts.get(node) || node.nodeValue;
         const origTrimmed = origRaw.trim();
-
         if (targetDict[origTrimmed]) {
             const leading = origRaw.match(/^\s*/)[0];
             const trailing = origRaw.match(/\s*$/)[0];
@@ -2824,9 +2584,6 @@ if (languageSelectElem) {
         await translateFullPage(this.value);
     });
 }
-
-
-/* ================= INITIALIZATION ================= */
 
 document.addEventListener("DOMContentLoaded", async () => {
     currentUser = loadActiveSession();
