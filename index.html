@@ -11,6 +11,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 
 <body>
@@ -125,18 +126,18 @@
 <section class="stats seller-only" id="sellerStats">
 
     <div>
-        <strong>12</strong>
+        <strong id="statProductsCount">12</strong>
         <span>Products Listed</span>
     </div>
 
     <div>
-        <strong>₹28.4K</strong>
-        <span>Potential Sales</span>
+        <strong id="statNetPayout">₹28.4K</strong>
+        <span>Net Seller Payout</span>
     </div>
 
     <div>
-        <strong>156</strong>
-        <span>Buyer Views</span>
+        <strong id="statCommissionDeducted">5% + PG</strong>
+        <span>Auto Commission Split</span>
     </div>
 
     <div>
@@ -147,7 +148,7 @@
 </section>
 
 
-<!-- ================= SELLER ONLY: ORDER NOTIFICATIONS & QUICK ACTIONS ================= -->
+<!-- ================= SELLER ONLY: ORDER NOTIFICATIONS & DOORSTEP OTP VERIFICATION ================= -->
 
 <section class="section seller-only" id="sellerQuickActions">
 
@@ -155,7 +156,7 @@
         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 10px;">
                 <span style="font-size: 18px;">🔔</span>
-                <strong>Order Notifications</strong>
+                <strong>Orders & Doorstep OTP Verification</strong>
                 <span id="sellerUnreadBadge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fef6e7; color: #8b6528; border: 1px solid #ebdec5;">
                     0 Unread
                 </span>
@@ -251,11 +252,11 @@
 
             <p>
                 Get an AI-powered competitive price
-                based on costs and market trends.
+                including commission & gateway fees.
             </p>
 
             <div class="feature-tag">
-                Market · Cost · Demand
+                Market · Cost · Fee Breakdown
             </div>
 
         </div>
@@ -291,6 +292,24 @@
 </section>
 
 
+<!-- ================= BUYER ONLY: ACTIVE ORDERS & DELIVERY OTP ================= -->
+
+<section class="section buyer-only hidden" id="buyerOrdersSection">
+
+    <div class="buyer-filter-card" style="margin-top: 0; margin-bottom: 24px;">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">🔐</span>
+                <strong>My Orders & Doorstep Delivery OTP</strong>
+            </div>
+            <span style="font-size: 12px; color: #6b7280;">Share your 4-digit OTP with the delivery partner at your doorstep to unlock QR / confirm delivery</span>
+        </div>
+        <div id="buyerOrdersList" style="display: grid; gap: 10px; margin-top: 8px;"></div>
+    </div>
+
+</section>
+
+
 <!-- ================= BUYER ONLY: SEARCH & CATEGORY FILTER ================= -->
 
 <section class="section buyer-only hidden" id="buyerFilterSection">
@@ -315,7 +334,7 @@
 </section>
 
 
-<!-- ================= PRODUCTS SECTION (Available Products for Buyer / Inventory for Seller) ================= -->
+<!-- ================= PRODUCTS SECTION ================= -->
 
 <section class="section" id="productsSection">
 
@@ -413,8 +432,6 @@
 
 
 <!-- ================= SELLER WORKSPACES ================= -->
-
-<!-- ================= AI STUDIO ================= -->
 
 <section id="studio" class="workspace seller-only hidden">
 
@@ -527,8 +544,6 @@
 
 </section>
 
-
-<!-- ================= CATALOG ================= -->
 
 <section id="catalog" class="workspace seller-only hidden">
 
@@ -667,17 +682,15 @@
 </section>
 
 
-<!-- ================= PRICING ================= -->
-
 <section id="pricing" class="workspace seller-only hidden">
 
     <div class="workspace-header">
 
         <div>
             <p class="eyebrow">STEP 03</p>
-            <h2>Dynamic Pricing Assistant</h2>
+            <h2>Dynamic Pricing & Settlement Breakdown</h2>
             <p>
-                Get a competitive price recommendation.
+                Calculate your price after 5% KarigarAI commission & 2% + GST gateway fee.
             </p>
         </div>
 
@@ -691,7 +704,7 @@
 
         <div class="cost-form">
 
-            <label>Raw Material Cost</label>
+            <label>Raw Material Cost (₹)</label>
 
             <input
                 type="number"
@@ -700,7 +713,7 @@
             >
 
 
-            <label>Crafting / Labour Cost</label>
+            <label>Crafting / Labour Cost (₹)</label>
 
             <input
                 type="number"
@@ -709,7 +722,7 @@
             >
 
 
-            <label>Other Costs</label>
+            <label>Other Costs (₹)</label>
 
             <input
                 type="number"
@@ -732,7 +745,7 @@
                 class="primary-btn full"
                 onclick="calculatePrice()"
             >
-                ✦ Analyze Market Price
+                ✦ Analyze Market Price & Net Payout
             </button>
 
         </div>
@@ -740,15 +753,14 @@
 
         <div class="price-result">
 
-            <span>AI RECOMMENDED PRICE</span>
+            <span>AI RECOMMENDED LISTING PRICE</span>
 
             <h1 id="recommendedPrice">
-                ₹1,235
+                ₹1,283
             </h1>
 
-            <p>
-                Based on estimated market demand,
-                production costs and competitive pricing.
+            <p id="pricingSettlementNote">
+                Includes buffer for 5% KarigarAI commission + 2.36% gateway fee (with GST) so you keep full profit.
             </p>
 
 
@@ -756,17 +768,17 @@
 
                 <div>
                     <small>LOW</small>
-                    <strong>₹1,050</strong>
+                    <strong>₹1,090</strong>
                 </div>
 
                 <div class="recommended">
                     <small>RECOMMENDED</small>
-                    <strong>₹1,235</strong>
+                    <strong>₹1,283</strong>
                 </div>
 
                 <div>
                     <small>HIGH</small>
-                    <strong>₹1,450</strong>
+                    <strong>₹1,500</strong>
                 </div>
 
             </div>
@@ -774,7 +786,7 @@
 
             <div class="confidence">
                 <span>AI Confidence</span>
-                <strong>87%</strong>
+                <strong>89%</strong>
             </div>
 
             <div class="progress">
@@ -796,8 +808,6 @@
 
 </section>
 
-
-<!-- ================= SELLER BULK ORDERS WORKSPACE ================= -->
 
 <section id="bulkWorkspace" class="workspace seller-only hidden">
 
@@ -878,8 +888,6 @@
 
 </section>
 
-
-<!-- ================= MARKET LINK ================= -->
 
 <section id="market" class="workspace seller-only hidden">
 
@@ -1067,3 +1075,376 @@
                 <div class="role-icon">✦</div>
                 <div class="role-info">
                     <strong>Artisan / Seller</strong>
+                    <small>AI Studio, Smart Catalog, Gateway Settlements & Inventory</small>
+                </div>
+            </div>
+
+            <div class="role-card" id="roleCardBuyer" onclick="selectRole('buyer')">
+                <div class="role-icon">🛍</div>
+                <div class="role-info">
+                    <strong>Buyer / Retailer</strong>
+                    <small>Browse Crafts, Gateway Checkout & Doorstep OTP Verification</small>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Login Form -->
+        <form class="auth-form" onsubmit="handleAuthSubmit(event)">
+
+            <button type="button" id="googleSignInBtn" onclick="loginWithGoogle()" style="width: 100%; padding: 11px; margin-bottom: 12px; border: 1.5px solid #d1d5db; border-radius: 10px; background: #ffffff; color: #1f2937; font-weight: 600; font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                <span>G</span> Continue with Google
+            </button>
+
+            <label id="authNameLabel">Your Name / Business Name</label>
+            <input type="text" id="authUserName" value="Ramesh Kumar (Artisan)" required>
+
+            <label id="authContactLabel">Email Address (for 6-Digit OTP)</label>
+            <div style="display: flex; gap: 8px; align-items: stretch;">
+                <input type="email" id="authUserContact" placeholder="name@example.com" required style="flex: 1; margin: 0;">
+                <button type="button" id="sendOtpBtn" onclick="sendEmailOtp()" style="padding: 0 14px; border-radius: 10px; border: 1px solid #d49b35; background: #fef7e8; color: #7c4a03; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
+                    Send OTP
+                </button>
+            </div>
+
+            <small id="otpStatusText" style="display: block; margin-top: 6px; font-size: 12px; color: #6b7280;"></small>
+
+            <div id="otpVerifyRow" style="display: none; gap: 8px; margin-top: 10px; align-items: center;">
+                <input
+                    type="text"
+                    id="otpInput"
+                    maxlength="6"
+                    inputmode="numeric"
+                    placeholder="Enter 6-digit OTP"
+                    style="flex: 1; margin: 0; letter-spacing: 3px; font-weight: 600;"
+                >
+                <button type="button" id="verifyOtpBtn" onclick="verifyEmailOtp()" style="padding: 10px 14px; border-radius: 10px; border: none; background: #166534; color: #ffffff; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap;">
+                    Verify OTP
+                </button>
+            </div>
+
+            <!-- Buyer Only: Delivery Address -->
+            <div id="buyerAddressBlock" class="hidden" style="margin-top: 12px;">
+                <label id="authAddressLabel" for="authUserAddress">Delivery Address</label>
+                <input type="text" id="authUserAddress" placeholder="e.g. 124, Craft Avenue, Chennai, Tamil Nadu">
+            </div>
+
+            <!-- Seller Only: Bank Payout & QR Setup -->
+            <div id="sellerPaymentSetupBlock" class="seller-only" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fdfbf7;">
+                <label for="sellerBankAccountInput" style="display: block; margin-bottom: 4px;">
+                    Seller Settlement Bank Account / UPI ID (For Gateway Payouts)
+                </label>
+                <input
+                    type="text"
+                    id="sellerBankAccountInput"
+                    placeholder="e.g. Acct: 9182736455 · IFSC: SBIN0001234 or ramesh@okicici"
+                    style="margin-bottom: 10px;"
+                >
+
+                <label for="sellerQrInput" style="display: block; margin-bottom: 6px;">
+                    Upload Seller UPI QR Code (For Doorstep OTP-Unlocked QR)
+                </label>
+                <input
+                    type="file"
+                    id="sellerQrInput"
+                    accept="image/*"
+                    onchange="handleSellerQrChange(event)"
+                    style="font-size: 12px;"
+                >
+                <div id="sellerQrPreviewWrap" class="hidden" style="margin-top: 8px; text-align: center;">
+                    <img id="sellerQrPreviewImg" alt="Seller UPI QR" style="max-width: 130px; max-height: 130px; border-radius: 8px; border: 1px solid #d49b35;">
+                    <small style="display: block; color: #166534; font-weight: 600; margin-top: 4px;">✓ Seller QR Code Ready</small>
+                </div>
+            </div>
+
+            <!-- Seller Only: Identity Proof Upload -->
+            <div id="sellerAadhaarBlock" class="seller-only" style="margin-top: 12px; text-align: left;">
+                <label for="sellerAadhaarInput" style="display: block; margin-bottom: 6px;">
+                    Seller Identity Proof (ID Card)
+                </label>
+
+                <label for="sellerAadhaarInput" id="sellerAadhaarDropzone" style="display: block; border: 1.5px dashed #d49b35; border-radius: 10px; padding: 12px; text-align: center; cursor: pointer; background: #fdfbf7;">
+                    <input
+                        type="file"
+                        id="sellerAadhaarInput"
+                        accept="image/*"
+                        capture="environment"
+                        style="display: none;"
+                        onchange="handleSellerAadhaarChange(event)"
+                    >
+                    <div id="sellerAadhaarPrompt">
+                        <strong style="display: block; font-size: 13px;">📄 Upload Identity Card Proof</strong>
+                        <small style="display: block; font-size: 11px; color: #6b7280; margin-top: 2px;">
+                            JPG or PNG · Mask sensitive details before upload
+                        </small>
+                    </div>
+                    <div id="sellerAadhaarSelected" style="display: none; font-size: 13px; font-weight: 600; color: #166534;">
+                        ✓ Selected: <span id="sellerAadhaarFileName"></span>
+                    </div>
+                    <div id="sellerAadhaarError" style="display: none; font-size: 12px; font-weight: 600; color: #dc2626; margin-top: 4px;"></div>
+                </label>
+            </div>
+
+            <!-- Seller Only: Mandatory Terms & Conditions Gate -->
+            <div id="sellerTermsBlock" class="seller-only" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1.5px solid #d49b35; background: #fef9ee; text-align: left;">
+                <strong style="display: block; font-size: 12.5px; color: #7c4a03; margin-bottom: 6px;">
+                    📜 KarigarAI Seller Terms, Commission & Payment Gateway Agreement
+                </strong>
+                <div style="max-height: 92px; overflow-y: auto; padding: 8px; border-radius: 8px; background: #ffffff; border: 1px solid #ebdec5; font-size: 11.5px; color: #374151; line-height: 1.45; margin-bottom: 8px;">
+                    <p style="margin: 0 0 5px;"><strong>1. Automatic Commission & Gateway Split:</strong> For every completed order, KarigarAI automatically deducts a <strong>5% platform commission</strong> plus applicable <strong>Payment Gateway charges (2% + 18% GST on gateway fee)</strong> before settling the net payout to your registered bank account.</p>
+                    <p style="margin: 0 0 5px;"><strong>2. Doorstep OTP Delivery Verification:</strong> Orders fulfilled at the buyer's doorstep require the buyer's 4-digit Delivery OTP to unlock payment QR / confirm handover.</p>
+                    <p style="margin: 0;"><strong>3. Authentic Craftsmanship:</strong> You confirm all listed items are genuine handmade crafts and agree to timely dispatch and refund/return policies.</p>
+                </div>
+                <label for="sellerTermsCheckbox" style="display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; font-weight: 700; color: #1f2937; margin: 0;">
+                    <input
+                        type="checkbox"
+                        id="sellerTermsCheckbox"
+                        onchange="updateSellerTermsGate()"
+                        style="width: auto; margin-top: 2px; accent-color: #8b6528;"
+                    >
+                    <span>I have read and agree to the KarigarAI Seller Terms, 5% Commission Split & Payment Gateway Settlement Rules.</span>
+                </label>
+            </div>
+
+            <div class="quick-demo-accounts" id="quickDemoAccountsBox">
+                <span>One-Click Demo Login:</span>
+                <div class="demo-buttons">
+                    <button type="button" class="demo-btn" onclick="quickLogin('seller')">✦ Artisan (Seller)</button>
+                    <button type="button" class="demo-btn" id="demoBuyerBtn" onclick="quickLogin('buyer')">🛍 Retailer (Buyer)</button>
+                </div>
+            </div>
+
+            <button type="submit" class="primary-btn full" id="authSubmitBtn">
+                ✦ Enter KarigarAI as Seller
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ================= BULK ORDER MODAL ================= -->
+
+<div class="modal-overlay hidden" id="bulkOrderModal">
+
+    <div class="modal-card">
+
+        <button class="modal-close" onclick="closeBulkOrderModal()">×</button>
+
+        <div class="modal-brand">
+            <span class="modal-brand-icon">📦</span>
+            <h2>Request Bulk Order / Quote</h2>
+            <p>Send a wholesale request directly to the seller/cluster</p>
+        </div>
+
+        <form class="auth-form" onsubmit="handleBulkOrderSubmit(event)">
+
+            <label>Cluster / Product Focus</label>
+            <input type="text" id="bulkTargetName" readonly>
+
+            <label>Bulk Quantity (Pieces)</label>
+            <input type="number" id="bulkQtyInput" value="25" min="1" required>
+
+            <label for="bulkBuyerPhone">Buyer Phone Number</label>
+            <input
+                type="tel"
+                id="bulkBuyerPhone"
+                placeholder="e.g. 9876543210"
+                pattern="[6-9][0-9]{9}"
+                title="Enter a valid 10-digit mobile number"
+                required
+            >
+
+            <label>Delivery City & Notes</label>
+            <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
+
+            <button type="submit" class="primary-btn full" style="margin-top: 16px;">
+                Send Bulk Request to Seller
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ================= ORDER / GATEWAY CHECKOUT MODAL ================= -->
+
+<div class="modal-overlay hidden" id="orderModal">
+
+    <div class="modal-card">
+
+        <button class="modal-close" onclick="closeOrderModal()">×</button>
+
+        <div class="modal-brand">
+            <span class="modal-brand-icon">🛍</span>
+            <h2 id="orderModalTitle">Order Authentic Craft</h2>
+            <p id="orderModalSubtitle">Secure Gateway Payment or OTP-Verified Doorstep QR</p>
+        </div>
+
+        <form class="auth-form" onsubmit="handleOrderSubmit(event)">
+
+            <label>Product</label>
+            <input type="text" id="orderProductName" readonly>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                <div>
+                    <label>Unit Price</label>
+                    <input type="text" id="orderProductPrice" readonly>
+                </div>
+                <div>
+                    <label>Quantity</label>
+                    <input type="number" id="orderQuantity" value="1" min="1" max="1000" oninput="updateOrderPaymentView()" required>
+                </div>
+            </div>
+
+            <div style="margin-top: 12px;">
+                <label for="orderBuyerPhone">Buyer Phone Number</label>
+                <input
+                    type="tel"
+                    id="orderBuyerPhone"
+                    placeholder="e.g. 9876543210"
+                    pattern="[6-9][0-9]{9}"
+                    title="Enter a valid 10-digit mobile number"
+                    required
+                >
+            </div>
+
+            <div style="margin-top: 12px;">
+                <label>Select Payment Mode</label>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px;">
+                    <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 12.5px; font-weight: 700; color: #7c4a03; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="Gateway" checked onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
+                        <span>💳 Online Gateway (UPI/Card)</span>
+                    </label>
+                    <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 12.5px; font-weight: 700; margin: 0;">
+                        <input type="radio" name="orderPaymentMethod" value="DoorstepOTP" onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
+                        <span>🔐 Doorstep OTP + QR</span>
+                    </label>
+                </div>
+
+                <!-- Online Payment Gateway Split Breakdown -->
+                <div id="gatewayCheckoutBox" style="margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
+                    <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                        <span>Total Payable by Buyer:</span>
+                        <strong id="orderTotalPayable">₹1,250</strong>
+                    </div>
+                    <div style="font-size: 11.5px; color: #15803d; border-top: 1px dashed #86efac; padding-top: 6px; margin-top: 6px; line-height: 1.45;">
+                        <div>• Gateway Fee (2% + 18% GST): <strong id="gatewayFeeBreakdown">₹29.50</strong></div>
+                        <div>• KarigarAI Commission (5%): <strong id="platformCommBreakdown">₹62.50</strong></div>
+                        <div>• Automatic Seller Bank Payout: <strong id="sellerNetBreakdown">₹1,158.00</strong></div>
+                    </div>
+                </div>
+
+                <!-- Doorstep OTP + QR Info Box -->
+                <div id="doorstepOtpInfoBox" class="hidden" style="margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fef6e7; font-size: 12.5px; color: #8b6528; line-height: 1.45;">
+                    Pay <strong id="doorstepTotalPayable">₹1,250</strong> at delivery. You will get a <strong>4-digit Delivery OTP</strong>—tell it to the delivery partner at your doorstep to unlock the QR code.
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; margin-bottom: 6px;">
+                <label style="margin: 0;">Delivery Address</label>
+                <button type="button" id="toggleChangeAddressBtn" onclick="toggleOrderAddressEdit()" style="background: none; border: none; color: #8b6528; font-size: 12px; font-weight: 700; text-decoration: underline; cursor: pointer;">
+                    Change Address
+                </button>
+            </div>
+            <div id="orderSavedAddressBox" style="padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: #fcfbf8; font-size: 13.5px; color: var(--black); margin-bottom: 8px;">
+                Chennai, Tamil Nadu
+            </div>
+            <input type="text" id="orderAddress" class="hidden" placeholder="Enter new delivery address">
+
+            <button type="submit" class="primary-btn full" id="orderConfirmSubmitBtn" style="margin-top: 20px;">
+                💳 Pay ₹1,250 via Gateway
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+
+<!-- ================= DOORSTEP DELIVERY OTP -> UNLOCK QR MODAL ================= -->
+
+<div class="modal-overlay hidden" id="doorstepOtpModal">
+
+    <div class="modal-card">
+
+        <button class="modal-close" onclick="closeDoorstepOtpModal()">×</button>
+
+        <div class="modal-brand">
+            <span class="modal-brand-icon">🔐</span>
+            <h2>Doorstep Delivery Verification</h2>
+            <p id="doorstepModalSubtitle">Ask the buyer for their 4-digit Delivery OTP to unlock payment QR</p>
+        </div>
+
+        <div class="auth-form">
+            <div style="padding: 10px 12px; border-radius: 10px; background: #fcfbf8; border: 1px solid var(--border); font-size: 13px; margin-bottom: 12px;">
+                <div>Order: <strong id="doorstepOrderTitle">-</strong></div>
+                <div>Amount to Collect: <strong id="doorstepOrderAmount">₹0</strong></div>
+            </div>
+
+            <div id="doorstepOtpEntrySection">
+                <label for="doorstepOtpVerifyInput">Enter Buyer's 4-Digit Delivery OTP</label>
+                <div style="display: flex; gap: 8px; margin-top: 6px;">
+                    <input
+                        type="text"
+                        id="doorstepOtpVerifyInput"
+                        maxlength="4"
+                        inputmode="numeric"
+                        placeholder="e.g. 4829"
+                        style="flex: 1; margin: 0; letter-spacing: 6px; font-size: 18px; font-weight: 700; text-align: center;"
+                    >
+                    <button type="button" class="primary-btn" onclick="verifyDoorstepOtpAndUnlockQr()">
+                        Unlock QR
+                    </button>
+                </div>
+                <small id="doorstepOtpErrorText" style="display: block; color: #dc2626; font-weight: 600; margin-top: 6px;"></small>
+            </div>
+
+            <!-- Unlocked After Valid Buyer OTP -->
+            <div id="doorstepUnlockedQrSection" class="hidden" style="margin-top: 14px; padding: 14px; border-radius: 12px; border: 1.5px solid #166534; background: #f0fdf4; text-align: center;">
+                <div style="font-size: 12px; font-weight: 800; color: #166534; margin-bottom: 8px;">
+                    ✓ OTP VERIFIED · PAYMENT QR UNLOCKED
+                </div>
+                <img id="doorstepUnlockedQrImg" alt="Unlocked Seller QR" style="max-width: 180px; max-height: 180px; border-radius: 8px; border: 1px solid #bbf7d0; background: #ffffff; padding: 6px;">
+                <div id="doorstepNoQrFallback" class="hidden" style="padding: 14px; background: #ffffff; border-radius: 8px; font-size: 12.5px; color: #166534;">
+                    Seller QR image not uploaded yet. Collect <strong id="doorstepFallbackAmount">₹0</strong> via UPI / Cash.
+                </div>
+                <p style="font-size: 12px; color: #166534; margin: 8px 0 12px;">
+                    Ask buyer to scan with GPay / Paytm and transfer <strong id="doorstepUnlockedAmount">₹0</strong>
+                </p>
+                <button type="button" class="primary-btn full" onclick="completeDoorstepOrderDelivery()">
+                    ✓ Payment Received · Mark Delivered
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ================= FOOTER ================= -->
+
+<footer>
+
+    <div>
+        <strong>KalaNova</strong>
+        <span>AI-driven market linkage for artisans.</span>
+    </div>
+
+    <p>
+        Built for Smart India Hackathon
+    </p>
+
+</footer>
+
+
+<script src="script.js"></script>
+
+</body>
+</html>
