@@ -1132,17 +1132,18 @@
             <!-- Seller Only: Bank Payout & QR Setup -->
             <div id="sellerPaymentSetupBlock" class="seller-only" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fdfbf7;">
                 <label for="sellerBankAccountInput" style="display: block; margin-bottom: 4px;">
-                    Seller Settlement Bank Account / UPI ID (For Gateway Payouts)
+                    Seller UPI ID / Bank Account (For Gateway & GPay QR)
                 </label>
                 <input
                     type="text"
                     id="sellerBankAccountInput"
-                    placeholder="e.g. Acct: 9182736455 · IFSC: SBIN0001234 or ramesh@okicici"
+                    value="santhosh220508@fam"
+                    placeholder="e.g. santhosh220508@fam or ramesh@okicici"
                     style="margin-bottom: 10px;"
                 >
 
                 <label for="sellerQrInput" style="display: block; margin-bottom: 6px;">
-                    Upload Seller UPI QR Code (For Doorstep OTP-Unlocked QR)
+                    Upload Seller UPI QR Code (Optional for Doorstep OTP)
                 </label>
                 <input
                     type="file"
@@ -1153,7 +1154,7 @@
                 >
                 <div id="sellerQrPreviewWrap" class="hidden" style="margin-top: 8px; text-align: center;">
                     <img id="sellerQrPreviewImg" alt="Seller UPI QR" style="max-width: 150px; max-height: 150px; object-fit: contain; background: #ffffff; padding: 6px; border-radius: 8px; border: 1px solid #d49b35;">
-                    <small style="display: block; color: #166534; font-weight: 600; margin-top: 4px;">✓ Seller QR Code Ready (Lossless)</small>
+                    <small style="display: block; color: #166534; font-weight: 600; margin-top: 4px;">✓ Seller QR Code Ready</small>
                 </div>
             </div>
 
@@ -1282,7 +1283,7 @@
         <div class="modal-brand">
             <span class="modal-brand-icon">🛍</span>
             <h2 id="orderModalTitle">Order Authentic Craft</h2>
-            <p id="orderModalSubtitle">Secure Gateway Payment or OTP-Verified Doorstep QR</p>
+            <p id="orderModalSubtitle">Scan GPay UPI QR or Use OTP-Verified Doorstep QR</p>
         </div>
 
         <form class="auth-form" onsubmit="handleOrderSubmit(event)">
@@ -1318,7 +1319,7 @@
                 <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px;">
                     <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 12.5px; font-weight: 700; color: #7c4a03; margin: 0;">
                         <input type="radio" name="orderPaymentMethod" value="Gateway" checked onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
-                        <span>💳 Online Gateway (UPI/Card)</span>
+                        <span>💳 Online Gateway (GPay QR)</span>
                     </label>
                     <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 12.5px; font-weight: 700; margin: 0;">
                         <input type="radio" name="orderPaymentMethod" value="DoorstepOTP" onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
@@ -1326,7 +1327,7 @@
                     </label>
                 </div>
 
-                <!-- Online Payment Gateway Split Breakdown -->
+                <!-- Online Payment Gateway Split Breakdown + Live Scannable GPay UPI QR -->
                 <div id="gatewayCheckoutBox" style="margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
                         <span>Total Payable by Buyer:</span>
@@ -1336,6 +1337,17 @@
                         <div>• Gateway Fee (2% + 18% GST): <strong id="gatewayFeeBreakdown">₹29.50</strong></div>
                         <div>• KarigarAI Commission (5%): <strong id="platformCommBreakdown">₹62.50</strong></div>
                         <div>• Automatic Seller Bank Payout: <strong id="sellerNetBreakdown">₹1,158.00</strong></div>
+                    </div>
+
+                    <div id="gatewayUpiQrPanel" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #86efac; text-align: center;">
+                        <div style="font-size: 12px; font-weight: 800; margin-bottom: 8px; color: #166534;">
+                            SCAN WITH GPAY TO PAY <span id="gatewayQrAmountLabel">₹1,250</span>
+                        </div>
+                        <img id="gatewayDynamicQrImg" alt="Scannable GPay UPI QR" style="width: 220px; height: 220px; object-fit: contain; background: #ffffff; padding: 10px; border-radius: 10px; border: 1.5px solid #86efac;">
+                        <div id="gatewayUpiIdLabel" style="font-size: 11.5px; font-weight: 700; color: #15803d; margin-top: 6px; word-break: break-all;"></div>
+                        <button type="button" id="confirmGatewayPaidBtn" onclick="confirmGatewayUpiPaymentDone()" style="margin-top: 10px; width: 100%; padding: 11px 14px; border-radius: 9px; border: none; background: #166534; color: #ffffff; font-weight: 700; font-size: 13px; cursor: pointer;">
+                            ✓ I Have Completed Payment in GPay
+                        </button>
                     </div>
                 </div>
 
@@ -1357,7 +1369,7 @@
             <input type="text" id="orderAddress" class="hidden" placeholder="Enter new delivery address">
 
             <button type="submit" class="primary-btn full" id="orderConfirmSubmitBtn" style="margin-top: 20px;">
-                💳 Pay ₹1,250 via Gateway
+                💳 Generate GPay QR (₹1,250)
             </button>
 
         </form>
