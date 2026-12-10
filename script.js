@@ -1,7 +1,9 @@
 /* ===================================================================
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
-   Role-Based Views (Buyer: Products Only | Seller: AI Tools & Studio)
-   Cloud Firestore Real-Time Sync for Products, Bulk Orders & Alerts
+   - Seller Onboarding Mandatory Terms & Conditions Gate
+   - Payment Gateway Checkout (2% + 18% GST) + 5% KarigarAI Commission Split
+   - Doorstep 4-Digit Delivery OTP -> Unlocks Seller QR Code
+   - Cloud Firestore Real-Time Sync for Products, Orders, Bulk & Alerts
 =================================================================== */
 
 // Firebase Config (From Firebase Project: karigarai-1c185)
@@ -15,6 +17,14 @@ const firebaseConfig = {
     measurementId: "G-9GRP6PV9G0"
 };
 
+// Razorpay Test Key (Replace with your live key_id after KYC activation)
+const RAZORPAY_KEY_ID = "rzp_test_1DP5mmOlF5G5ag";
+
+// Commission & Gateway Fee Rates
+const PLATFORM_COMMISSION_RATE = 0.05; // 5% KarigarAI Platform Commission
+const GATEWAY_FEE_RATE = 0.02;         // 2% Payment Gateway Fee
+const GATEWAY_GST_RATE = 0.18;         // 18% GST on Gateway Fee (= 2.36% effective)
+
 let db = null;
 if (typeof firebase !== "undefined") {
     if (!firebase.apps.length) {
@@ -25,7 +35,7 @@ if (typeof firebase !== "undefined") {
     }
 }
 
-// Google Apps Script Web App URL for 6-Digit Email OTP (New Deployment)
+// Google Apps Script Web App URL for 6-Digit Email OTP
 const GOOGLE_OTP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxPTmVFLmHt3gDOkSfT37CN3H9pXsrHmRObuBy-NcdSehFOVL__rR7g4NIib8__UBnA/exec";
 
 let generatedEmailOtp = null;
@@ -39,6 +49,7 @@ let lockedSellerEmails = [];
 let savedUserAddress = "";
 let savedBuyerPhone = "";
 let savedSellerQrImage = "";
+let savedSellerBankDetails = "";
 
 try {
     const savedEmails = localStorage.getItem("karigar_verified_emails");
@@ -48,7 +59,23 @@ try {
     savedUserAddress = localStorage.getItem("karigar_user_address") || "";
     savedBuyerPhone = localStorage.getItem("karigar_buyer_phone") || "";
     savedSellerQrImage = localStorage.getItem("karigar_seller_qr_image") || "";
+    savedSellerBankDetails = localStorage.getItem("karigar_seller_bank_details") || "";
 } catch (e) {}
+
+function calculateOrderFinancialSplit(grossAmount) {
+    const gross = Math.max(0, Number(grossAmount) || 0);
+    const gatewayBase = gross * GATEWAY_FEE_RATE;
+    const gatewayGst = gatewayBase * GATEWAY_GST_RATE;
+    const totalGatewayFee = Number((gatewayBase + gatewayGst).toFixed(2));
+    const platformCommission = Number((gross * PLATFORM_COMMISSION_RATE).toFixed(2));
+    const sellerNetPayout = Number(Math.max(0, gross - totalGatewayFee - platformCommission).toFixed(2));
+    return {
+        gross,
+        totalGatewayFee,
+        platformCommission,
+        sellerNetPayout
+    };
+}
 
 function getDefaultAddress() {
     if (savedUserAddress && savedUserAddress.trim()) return savedUserAddress.trim();
@@ -85,25 +112,12 @@ function setSavedSellerQrImage(qrImage) {
     } catch (e) {}
 }
 
-function isMobileDeviceForUpi() {
-    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || window.innerWidth <= 768;
-}
-
-function launchUpiAppOnMobile(appChoice, amountRupees, noteText) {
-    const cleanNote = encodeURIComponent(noteText || "KarigarAI Order");
-    const amt = encodeURIComponent(String(amountRupees || 1));
-    const upiUri = `upi://pay?pa=seller@upi&pn=KarigarAI%20Seller&am=${amt}&cu=INR&tn=${cleanNote}`;
-
-    if (/Android/i.test(navigator.userAgent || "")) {
-        const pkg = appChoice === "Paytm" ? "net.one97.paytm" : "com.google.android.apps.nbu.paisa.user";
-        const intentUrl = `intent://pay?pa=seller@upi&pn=KarigarAI%20Seller&am=${amt}&cu=INR&tn=${cleanNote}#Intent;scheme=upi;package=${pkg};end`;
-        window.location.href = intentUrl;
-        setTimeout(() => {
-            window.location.href = upiUri;
-        }, 500);
-    } else {
-        window.location.href = upiUri;
-    }
+function setSavedSellerBankDetails(bankDetails) {
+    const clean = (bankDetails || "").trim();
+    savedSellerBankDetails = clean;
+    try {
+        localStorage.setItem("karigar_seller_bank_details", clean);
+    } catch (e) {}
 }
 
 function isEmailAlreadyVerified(email) {
@@ -168,6 +182,7 @@ function loadActiveSession() {
 let currentUser = null;
 
 let customSellerProducts = [];
+let customerOrdersList = [];
 let bulkOrdersList = [];
 let sellerBulkSettings = { moq: 20, leadDays: 7 };
 let sellerNotifications = [];
@@ -179,8 +194,9 @@ let voiceTranslationData = { original: "", english: "", hindi: "" };
 let domTextNodes = [];
 let originalDomTexts = new Map();
 let activeOrderTargetProduct = null;
+let activeDoorstepVerificationOrder = null;
 
-// Built-in Comprehensive UI Translation Dictionaries (Instant & Offline-Safe)
+// Built-in UI Translation Dictionaries
 const UI_DICTIONARY = {
     hi: {
         "KarigarAI": "कारीगरAI",
@@ -189,48 +205,11 @@ const UI_DICTIONARY = {
         "Seller": "विक्रेता",
         "Buyer": "खरीदार",
         "Retailer": "खुदरा विक्रेता",
-        "AI-POWERED BUSINESS MANAGER": "AI-संचालित व्यवसाय प्रबंधक",
-        "HANDMADE MARKETPLACE": "हस्तशिल्प मार्केटप्लेस",
-        "Turn your craft into a digital business.": "अपने शिल्प को एक डिजिटल व्यवसाय में बदलें।",
-        "Turn your craft": "अपने शिल्प को",
-        "into a digital business.": "डिजिटल व्यवसाय में बदलें।",
-        "Create professional product listings, discover competitive prices and reach buyers across India — with the power of AI.": "पेशेवर उत्पाद लिस्टिंग बनाएं, प्रतिस्पर्धी मूल्य खोजें और भारत भर के खरीदारों तक पहुंचें — AI की शक्ति के साथ।",
-        "Discover authentic handmade crafts from skilled artisans across India with transparent pricing and direct ordering.": "पारदर्शी मूल्य निर्धारण और प्रत्यक्ष ऑर्डर के साथ पूरे भारत के कुशल कारीगरों से प्रामाणिक हस्तनिर्मित शिल्प खोजें।",
         "Add New Product": "नया उत्पाद जोड़ें",
         "Explore Available Products": "उपलब्ध उत्पाद देखें",
-        "AI Catalog": "AI कैटलॉग",
-        "Generated": "जनरेट हुआ",
-        "Smart Price": "स्मार्ट मूल्य",
-        "Products Listed": "सूचीबद्ध उत्पाद",
-        "Potential Sales": "संभावित बिक्री",
-        "Buyer Views": "खरीदार दृश्य",
-        "Product Rating": "उत्पाद रेटिंग",
-        "YOUR AI ASSISTANT": "आपका AI सहायक",
-        "What would you like to do?": "आप क्या करना चाहेंगे?",
-        "AI Image Studio": "AI इमेज स्टूडियो",
-        "Turn ordinary product photos into professional e-commerce images.": "साधारण उत्पाद तस्वीरों को पेशेवर ई-कॉमर्स छवियों में बदलें।",
-        "Background Removal · Lighting · Crop": "पृष्ठभूमि हटाना · प्रकाश · क्रॉप",
-        "Smart Catalog": "स्मार्ट कैटलॉग",
-        "Describe your product in your regional language and let AI do the rest.": "अपने उत्पाद का वर्णन अपनी क्षेत्रीय भाषा में करें और बाकी AI पर छोड़ दें।",
-        "Voice · Translation · SEO": "आवाज़ · अनुवाद · SEO",
-        "Dynamic Pricing": "गतिशील मूल्य निर्धारण",
-        "Get an AI-powered competitive price based on costs and market trends.": "लागत और बाजार के रुझान के आधार पर AI-संचालित प्रतिस्पर्धी मूल्य प्राप्त करें।",
-        "Market · Cost · Demand": "बाजार · लागत · मांग",
-        "Bulk Orders": "थोक ऑर्डर",
-        "Market Link": "मार्केट लिंक",
-        "Connect your products with buyers, retailers and larger markets.": "अपने उत्पादों को खरीदारों, खुदरा विक्रेताओं और बड़े बाजारों से जोड़ें।",
-        "B2B · Buyers · Government": "B2B · खरीदार · सरकार",
-        "YOUR INVENTORY": "आपकी सूची",
         "My Products": "मेरे उत्पाद",
-        "AUTHENTIC CATALOG": "प्रामाणिक कैटलॉग",
         "Available Handmade Crafts": "उपलब्ध हस्तनिर्मित शिल्प",
-        "View All →": "सभी देखें →",
-        "Order Now 🛍": "अभी ऑर्डर करें 🛍",
-        "All Crafts": "सभी शिल्प",
-        "STEP 01": "चरण 01",
-        "STEP 02": "चरण 02",
-        "STEP 03": "चरण 03",
-        "STEP 04": "चरण 04"
+        "Order Now 🛍": "अभी ऑर्डर करें 🛍"
     },
     ta: {
         "KarigarAI": "காரிகர்AI",
@@ -239,64 +218,24 @@ const UI_DICTIONARY = {
         "Seller": "விற்பனையாளர்",
         "Buyer": "வாங்குபவர்",
         "Retailer": "சில்லறை விற்பனையாளர்",
-        "AI-POWERED BUSINESS MANAGER": "AI-இயங்கும் வணிக மேலாளர்",
-        "HANDMADE MARKETPLACE": "கைவினை சந்தை",
-        "Turn your craft into a digital business.": "உங்கள் கைவினையை டிஜிட்டல் வணிகமாக மாற்றுங்கள்.",
-        "Turn your craft": "உங்கள் கைவினையை",
-        "into a digital business.": "டிஜிட்டல் வணிகமாக மாற்றுங்கள்.",
-        "Create professional product listings, discover competitive prices and reach buyers across India — with the power of AI.": "தொழில்முறை தயாரிப்பு பட்டியல்களை உருவாக்குங்கள், சிறந்த விலைகளைக் கண்டறியுங்கள் மற்றும் இந்தியா முழுவதும் உள்ள வாங்குபவர்களை சென்றடையுங்கள் — AI ஆற்றலுடன்.",
-        "Discover authentic handmade crafts from skilled artisans across India with transparent pricing and direct ordering.": "வெளிப்படையான விலை மற்றும் நேரடி ஆர்டருடன் இந்தியா முழுவதிலும் உள்ள திறமையான கைவினைஞர்களிடமிருந்து உண்மையான கைவினைப் பொருட்களைக் கண்டறியவும்.",
         "Add New Product": "புதிய தயாரிப்பைச் சேர்",
         "Explore Available Products": "கிடைக்கும் தயாரிப்புகளை ஆராயுங்கள்",
-        "AI Catalog": "AI பட்டியல்",
-        "Generated": "உருவாக்கப்பட்டது",
-        "Smart Price": "ஸ்மார்ட் விலை",
-        "Products Listed": "பட்டியலிடப்பட்ட தயாரிப்புகள்",
-        "Potential Sales": "சாத்தியமான விற்பனை",
-        "Buyer Views": "வாங்குபவர் பார்வைகள்",
-        "Product Rating": "தயாரிப்பு மதிப்பீடு",
-        "YOUR AI ASSISTANT": "உங்கள் AI உதவியாளர்",
-        "What would you like to do?": "நீங்கள் என்ன செய்ய விரும்புகிறீர்கள்?",
-        "AI Image Studio": "AI பட அரங்கம் (ஸ்டுடியோ)",
-        "Turn ordinary product photos into professional e-commerce images.": "சாதாரண தயாரிப்பு புகைப்படங்களை தொழில்முறை இ-காமர்ஸ் படங்களாக மாற்றுங்கள்.",
-        "Background Removal · Lighting · Crop": "பின்னணி நீக்கம் · வெளிச்சம் · வெட்டுதல்",
-        "Smart Catalog": "ஸ்மார்ட் பட்டியல்",
-        "Describe your product in your regional language and let AI do the rest.": "உங்கள் தயாரிப்பை உங்கள் தாய்மொழியில் விவரியுங்கள், மீதியை AI செய்யும்.",
-        "Voice · Translation · SEO": "குரல் · மொழிபெயர்ப்பு · SEO",
-        "Dynamic Pricing": "டைனமிக் விலை நிர்ணயம்",
-        "Get an AI-powered competitive price based on costs and market trends.": "செலவுகள் மற்றும் சந்தை போக்குகளின் அடிப்படையில் AI-இயங்கும் போட்டி விலையைப் பெறுங்கள்.",
-        "Market · Cost · Demand": "சந்தை · செலவு · தேவை",
-        "Bulk Orders": "மொத்த ஆர்டர்கள்",
-        "Market Link": "சந்தை இணைப்பு",
-        "Connect your products with buyers, retailers and larger markets.": "உங்கள் தயாரிப்புகளை வாங்குபவர்கள், சில்லறை விற்பனையாளர்கள் மற்றும் பெரிய சந்தைகளுடன் இணைக்கவும்.",
-        "B2B · Buyers · Government": "B2B · வாங்குபவர்கள் · அரசு",
-        "YOUR INVENTORY": "உங்கள் இருப்பு",
         "My Products": "என் தயாரிப்புகள்",
-        "AUTHENTIC CATALOG": "உண்மையான பட்டியல்",
         "Available Handmade Crafts": "கிடைக்கும் கைவினை பொருட்கள்",
-        "View All →": "அனைத்தையும் காண்க →",
-        "Order Now 🛍": "இப்போது ஆர்டர் செய்க 🛍",
-        "All Crafts": "அனைத்து கைவினைகளும்",
-        "STEP 01": "படி 01",
-        "STEP 02": "படி 02",
-        "STEP 03": "படி 03",
-        "STEP 04": "படி 04"
+        "Order Now 🛍": "இப்போது ஆர்டர் செய்க 🛍"
     }
 };
 
-// Cache manager
 const i18nCache = {
     hi: Object.assign({}, UI_DICTIONARY.hi),
     ta: Object.assign({}, UI_DICTIONARY.ta)
 };
 
 try {
-    const savedHi = localStorage.getItem("karigar_i18n_hi");
-    if (savedHi) Object.assign(i18nCache.hi, JSON.parse(savedHi));
-    const savedTa = localStorage.getItem("karigar_i18n_ta");
-    if (savedTa) Object.assign(i18nCache.ta, JSON.parse(savedTa));
     const savedProds = localStorage.getItem("karigar_custom_products");
     if (savedProds) customSellerProducts = JSON.parse(savedProds);
+    const savedOrders = localStorage.getItem("karigar_customer_orders");
+    if (savedOrders) customerOrdersList = JSON.parse(savedOrders);
     const savedBulkOrders = localStorage.getItem("karigar_bulk_orders");
     if (savedBulkOrders) bulkOrdersList = JSON.parse(savedBulkOrders);
     const savedBulkSettings = localStorage.getItem("karigar_bulk_settings");
@@ -360,6 +299,35 @@ async function deleteProductFromCloud(productId) {
     }
 }
 
+async function syncCustomerOrderToCloud(orderObj) {
+    if (!db || !orderObj || !orderObj.id) return;
+    try {
+        const safeQr = await compressImageForFirestore(orderObj.sellerQrImage, 320);
+        await db.collection("orders").doc(String(orderObj.id)).set({
+            id: String(orderObj.id),
+            productId: String(orderObj.productId || ""),
+            productName: String(orderObj.productName || ""),
+            qty: Number(orderObj.qty || 1),
+            grossAmount: Number(orderObj.grossAmount || 0),
+            gatewayFee: Number(orderObj.gatewayFee || 0),
+            platformCommission: Number(orderObj.platformCommission || 0),
+            sellerNetPayout: Number(orderObj.sellerNetPayout || 0),
+            paymentMethod: String(orderObj.paymentMethod || "Gateway"),
+            paymentStatus: String(orderObj.paymentStatus || "Pending"),
+            deliveryStatus: String(orderObj.deliveryStatus || "Out for Delivery"),
+            deliveryOtp: String(orderObj.deliveryOtp || ""),
+            gatewayPaymentId: String(orderObj.gatewayPaymentId || ""),
+            buyerName: String(orderObj.buyerName || "Buyer"),
+            buyerPhone: String(orderObj.buyerPhone || ""),
+            address: String(orderObj.address || ""),
+            sellerQrImage: safeQr || null,
+            createdAt: Number(orderObj.createdAt || Date.now())
+        }, { merge: true });
+    } catch (err) {
+        console.warn("Firestore order write warning:", err);
+    }
+}
+
 async function syncNotificationToCloud(notifObj) {
     if (!db || !notifObj || !notifObj.id) return;
     try {
@@ -369,6 +337,7 @@ async function syncNotificationToCloud(notifObj) {
             detail: String(notifObj.detail || ""),
             time: String(notifObj.time || ""),
             read: Boolean(notifObj.read),
+            orderId: String(notifObj.orderId || ""),
             createdAt: Number(notifObj.createdAt || Date.now())
         }, { merge: true });
     } catch (err) {
@@ -409,7 +378,7 @@ async function syncBulkSettingsToCloud(settingsObj) {
 function initCloudRealtimeSync() {
     if (!db) return;
 
-    // 1. Real-time Products collection (visible in Incognito & GitHub Pages)
+    // 1. Real-time Products
     db.collection("products").onSnapshot((snapshot) => {
         const cloudProducts = [];
         snapshot.forEach((doc) => {
@@ -424,11 +393,27 @@ function initCloudRealtimeSync() {
             localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
         } catch (e) {}
         renderCustomProductsToBuyerGrid();
-    }, (err) => {
-        console.warn("Firestore products listener error:", err);
     });
 
-    // 2. Real-time Seller Notifications
+    // 2. Real-time Orders (For Buyer Delivery OTP & Seller Doorstep Verification)
+    db.collection("orders").onSnapshot((snapshot) => {
+        const cloudOrders = [];
+        snapshot.forEach((doc) => {
+            const data = doc.data();
+            if (data && data.productName) {
+                cloudOrders.push(Object.assign({ id: doc.id }, data));
+            }
+        });
+        cloudOrders.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+        customerOrdersList = cloudOrders;
+        try {
+            localStorage.setItem("karigar_customer_orders", JSON.stringify(customerOrdersList));
+        } catch (e) {}
+        renderBuyerOrders();
+        renderSellerNotifications();
+    });
+
+    // 3. Real-time Seller Notifications
     db.collection("notifications").onSnapshot((snapshot) => {
         const cloudNotifs = [];
         snapshot.forEach((doc) => {
@@ -441,11 +426,9 @@ function initCloudRealtimeSync() {
         sellerNotifications = cloudNotifs;
         saveSellerNotifications();
         renderSellerNotifications();
-    }, (err) => {
-        console.warn("Firestore notifications listener error:", err);
     });
 
-    // 3. Real-time Bulk Orders
+    // 4. Real-time Bulk Orders
     db.collection("bulkOrders").onSnapshot((snapshot) => {
         const cloudBulk = [];
         snapshot.forEach((doc) => {
@@ -460,11 +443,9 @@ function initCloudRealtimeSync() {
             localStorage.setItem("karigar_bulk_orders", JSON.stringify(bulkOrdersList));
         } catch (e) {}
         renderSellerBulkOrders();
-    }, (err) => {
-        console.warn("Firestore bulkOrders listener error:", err);
     });
 
-    // 4. Real-time Bulk Settings
+    // 5. Real-time Bulk Settings
     db.collection("settings").doc("bulkTerms").onSnapshot((doc) => {
         if (doc.exists) {
             const data = doc.data() || {};
@@ -477,9 +458,156 @@ function initCloudRealtimeSync() {
             } catch (e) {}
             syncBulkSettingsUI();
         }
-    }, (err) => {
-        console.warn("Firestore bulkTerms listener error:", err);
     });
+}
+
+
+/* ================= BUYER ORDERS & DOORSTEP DELIVERY OTP ================= */
+
+function saveCustomerOrders() {
+    try {
+        localStorage.setItem("karigar_customer_orders", JSON.stringify(customerOrdersList));
+    } catch (e) {}
+}
+
+function renderBuyerOrders() {
+    const listEl = document.getElementById("buyerOrdersList");
+    if (!listEl) return;
+
+    if (!customerOrdersList || customerOrdersList.length === 0) {
+        listEl.innerHTML = `
+            <p style="padding: 12px; border: 1px dashed var(--border); border-radius: 10px; color: var(--text-light); font-size: 13px; text-align: center;">
+                No orders placed yet. Order any craft below to track it and view your 4-digit Delivery OTP.
+            </p>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = customerOrdersList.map(ord => {
+        const isDelivered = ord.deliveryStatus === "Delivered";
+        return `
+            <div style="border: 1px solid ${isDelivered ? "#bbf7d0" : "#d49b35"}; background: ${isDelivered ? "#f0fdf4" : "#fffdf7"}; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+                <div>
+                    <strong style="font-size: 14px;">${ord.productName} (${ord.qty} pcs)</strong> · <strong>₹${Number(ord.grossAmount || 0).toLocaleString("en-IN")}</strong>
+                    <div style="font-size: 12px; color: #4b5563; margin-top: 3px;">
+                        Payment: <strong>${ord.paymentMethod} (${ord.paymentStatus})</strong> · Status: <strong>${ord.deliveryStatus}</strong>
+                    </div>
+                </div>
+                <div style="padding: 6px 12px; border-radius: 10px; background: ${isDelivered ? "#dcfce7" : "#fef3c7"}; border: 1px solid ${isDelivered ? "#86efac" : "#f59e0b"}; text-align: center;">
+                    <span style="display: block; font-size: 10px; font-weight: 800; color: ${isDelivered ? "#166534" : "#92400e"};">
+                        ${isDelivered ? "VERIFIED & DELIVERED" : "DOORSTEP DELIVERY OTP"}
+                    </span>
+                    <strong style="font-size: 17px; letter-spacing: 4px; color: ${isDelivered ? "#166534" : "#78350f"};">
+                        ${ord.deliveryOtp}
+                    </strong>
+                </div>
+            </div>
+        `;
+    }).join("");
+}
+
+function openDoorstepOtpModal(orderId) {
+    const orderObj = customerOrdersList.find(o => String(o.id) === String(orderId));
+    if (!orderObj) {
+        alert("Order record not found.");
+        return;
+    }
+
+    activeDoorstepVerificationOrder = orderObj;
+
+    const modal = document.getElementById("doorstepOtpModal");
+    const titleEl = document.getElementById("doorstepOrderTitle");
+    const amtEl = document.getElementById("doorstepOrderAmount");
+    const otpInput = document.getElementById("doorstepOtpVerifyInput");
+    const errEl = document.getElementById("doorstepOtpErrorText");
+    const unlockedSection = document.getElementById("doorstepUnlockedQrSection");
+    const entrySection = document.getElementById("doorstepOtpEntrySection");
+
+    if (titleEl) titleEl.innerText = `${orderObj.productName} (${orderObj.qty} pcs)`;
+    if (amtEl) amtEl.innerText = `₹${Number(orderObj.grossAmount || 0).toLocaleString("en-IN")}`;
+    if (otpInput) otpInput.value = "";
+    if (errEl) errEl.innerText = "";
+    if (unlockedSection) unlockedSection.classList.add("hidden");
+    if (entrySection) entrySection.classList.remove("hidden");
+
+    if (modal) modal.classList.remove("hidden");
+}
+
+function closeDoorstepOtpModal() {
+    const modal = document.getElementById("doorstepOtpModal");
+    if (modal) modal.classList.add("hidden");
+    activeDoorstepVerificationOrder = null;
+}
+
+function verifyDoorstepOtpAndUnlockQr() {
+    if (!activeDoorstepVerificationOrder) return;
+
+    const otpInput = document.getElementById("doorstepOtpVerifyInput");
+    const errEl = document.getElementById("doorstepOtpErrorText");
+    const unlockedSection = document.getElementById("doorstepUnlockedQrSection");
+    const qrImg = document.getElementById("doorstepUnlockedQrImg");
+    const noQrFallback = document.getElementById("doorstepNoQrFallback");
+    const unlockedAmt = document.getElementById("doorstepUnlockedAmount");
+    const fallbackAmt = document.getElementById("doorstepFallbackAmount");
+
+    const entered = (otpInput ? otpInput.value.trim() : "");
+    const expected = String(activeDoorstepVerificationOrder.deliveryOtp || "").trim();
+
+    if (!entered || entered !== expected) {
+        if (errEl) errEl.innerText = "✗ Wrong Delivery OTP. Ask the buyer for the 4-digit OTP shown on their screen.";
+        if (unlockedSection) unlockedSection.classList.add("hidden");
+        return;
+    }
+
+    if (errEl) errEl.innerText = "";
+    const formattedAmt = `₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")}`;
+    if (unlockedAmt) unlockedAmt.innerText = formattedAmt;
+    if (fallbackAmt) fallbackAmt.innerText = formattedAmt;
+
+    const qrSrc = activeDoorstepVerificationOrder.sellerQrImage || savedSellerQrImage;
+    if (qrSrc && qrImg) {
+        qrImg.src = qrSrc;
+        qrImg.classList.remove("hidden");
+        if (noQrFallback) noQrFallback.classList.add("hidden");
+    } else {
+        if (qrImg) qrImg.classList.add("hidden");
+        if (noQrFallback) noQrFallback.classList.remove("hidden");
+    }
+
+    if (unlockedSection) unlockedSection.classList.remove("hidden");
+}
+
+async function completeDoorstepOrderDelivery() {
+    if (!activeDoorstepVerificationOrder) return;
+
+    const targetId = activeDoorstepVerificationOrder.id;
+    let updatedOrder = null;
+
+    customerOrdersList = customerOrdersList.map(o => {
+        if (String(o.id) === String(targetId)) {
+            updatedOrder = Object.assign({}, o, {
+                paymentStatus: "Paid",
+                deliveryStatus: "Delivered"
+            });
+            return updatedOrder;
+        }
+        return o;
+    });
+
+    saveCustomerOrders();
+    if (updatedOrder) {
+        await syncCustomerOrderToCloud(updatedOrder);
+    }
+
+    addSellerNotification(
+        `Doorstep OTP Verified & Delivered: ${activeDoorstepVerificationOrder.productName}`,
+        `Amount: ₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")} · Net Seller Payout: ₹${Number(activeDoorstepVerificationOrder.sellerNetPayout || 0).toLocaleString("en-IN")} (after 5% commission & gateway fee)`
+    );
+
+    renderBuyerOrders();
+    renderSellerNotifications();
+    closeDoorstepOtpModal();
+    alert("✓ Buyer OTP Verified, Payment Confirmed & Order Marked Delivered!");
 }
 
 
@@ -491,7 +619,7 @@ function saveSellerNotifications() {
     } catch (e) {}
 }
 
-function addSellerNotification(title, detail) {
+function addSellerNotification(title, detail, orderId = "") {
     const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     const newNotif = {
         id: "notif_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
@@ -499,6 +627,7 @@ function addSellerNotification(title, detail) {
         detail,
         time: nowTime,
         read: false,
+        orderId: String(orderId || ""),
         createdAt: Date.now()
     };
     sellerNotifications.unshift(newNotif);
@@ -570,21 +699,35 @@ function renderSellerNotifications() {
         return;
     }
 
-    listEl.innerHTML = filtered.map(n => `
-        <div style="border: 1px solid ${n.read ? "var(--border)" : "#d99b3d"}; background: ${n.read ? "#fcfbf8" : "#fffdf7"}; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
-            <div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${n.read ? "#e5e7eb" : "#dcfce7"}; color: ${n.read ? "#4b5563" : "#166534"};">${n.read ? "READ" : "UNREAD"}</span>
-                    <strong style="font-size: 13.5px;">${n.title}</strong>
-                    <span style="font-size: 11px; color: var(--text-light);">${n.time}</span>
+    listEl.innerHTML = filtered.map(n => {
+        const linkedOrder = n.orderId
+            ? customerOrdersList.find(o => String(o.id) === String(n.orderId))
+            : null;
+        const canVerifyDoorstep = linkedOrder && linkedOrder.deliveryStatus !== "Delivered";
+
+        return `
+            <div style="border: 1px solid ${n.read ? "var(--border)" : "#d99b3d"}; background: ${n.read ? "#fcfbf8" : "#fffdf7"}; border-radius: 12px; padding: 12px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: ${n.read ? "#e5e7eb" : "#dcfce7"}; color: ${n.read ? "#4b5563" : "#166534"};">${n.read ? "READ" : "UNREAD"}</span>
+                        <strong style="font-size: 13.5px;">${n.title}</strong>
+                        <span style="font-size: 11px; color: var(--text-light);">${n.time}</span>
+                    </div>
+                    <div style="font-size: 12.5px; color: var(--text-light); margin-top: 4px;">${n.detail}</div>
                 </div>
-                <div style="font-size: 12.5px; color: var(--text-light); margin-top: 4px;">${n.detail}</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                    ${canVerifyDoorstep ? `
+                        <button type="button" class="buy-btn" onclick="openDoorstepOtpModal('${linkedOrder.id}')">
+                            🔐 Verify Doorstep OTP & QR
+                        </button>
+                    ` : ""}
+                    <button type="button" class="switch-role-btn" onclick="toggleNotificationReadState('${n.id}')">
+                        ${n.read ? "Mark Unread" : "Mark Read"}
+                    </button>
+                </div>
             </div>
-            <button type="button" class="switch-role-btn" onclick="toggleNotificationReadState('${n.id}')">
-                ${n.read ? "Mark Unread" : "Mark Read"}
-            </button>
-        </div>
-    `).join("");
+        `;
+    }).join("");
 }
 
 
@@ -686,7 +829,7 @@ async function publishBulkProducts() {
     renderCustomProductsToBuyerGrid();
     if (textarea) textarea.value = "";
 
-    alert(`🎉 Published ${newItems.length} product(s) in bulk! They are now live across all browsers and Incognito.`);
+    alert(`🎉 Published ${newItems.length} product(s) in bulk!`);
 }
 
 function handleBulkCsvUpload(event) {
@@ -830,13 +973,12 @@ function handleBulkOrderSubmit(event) {
         `📦 Bulk Request Sent!\n\n` +
         `Target: ${target}\n` +
         `Quantity: ${qty} pcs\n` +
-        `Buyer: ${buyerName} (${buyerPhone})\n` +
-        `Sent to Seller Bulk Orders & Notifications.`
+        `Buyer: ${buyerName} (${buyerPhone})`
     );
 }
 
 
-/* ================= USER AUTH, EMAIL OTP & SELLER ROLE LOCK ================= */
+/* ================= USER AUTH, EMAIL OTP & SELLER TERMS & CONDITIONS GATE ================= */
 
 let selectedRoleInModal = "seller";
 
@@ -848,28 +990,47 @@ function isCurrentUserRoleLocked() {
     );
 }
 
+function updateSellerTermsGate() {
+    const termsCheckbox = document.getElementById("sellerTermsCheckbox");
+    const submitBtn = document.getElementById("authSubmitBtn");
+    if (!submitBtn) return;
+
+    if (selectedRoleInModal === "seller") {
+        const agreed = Boolean(termsCheckbox && termsCheckbox.checked);
+        submitBtn.disabled = !agreed;
+        submitBtn.style.opacity = agreed ? "1" : "0.5";
+        submitBtn.style.cursor = agreed ? "pointer" : "not-allowed";
+    } else {
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = "1";
+        submitBtn.style.cursor = "pointer";
+    }
+}
+
 function syncRoleAddressFieldVisibility(role) {
     const buyerAddressBlock = document.getElementById("buyerAddressBlock");
     const sellerPaymentBlock = document.getElementById("sellerPaymentSetupBlock");
+    const sellerTermsBlock = document.getElementById("sellerTermsBlock");
     const addressInput = document.getElementById("authUserAddress");
+    const bankInput = document.getElementById("sellerBankAccountInput");
     const qrWrap = document.getElementById("sellerQrPreviewWrap");
     const qrImg = document.getElementById("sellerQrPreviewImg");
     const isBuyer = role === "buyer";
 
     if (buyerAddressBlock) {
-        if (isBuyer) {
-            buyerAddressBlock.classList.remove("hidden");
-        } else {
-            buyerAddressBlock.classList.add("hidden");
-        }
+        buyerAddressBlock.classList.toggle("hidden", !isBuyer);
     }
 
     if (sellerPaymentBlock) {
-        if (!isBuyer) {
-            sellerPaymentBlock.classList.remove("hidden");
-        } else {
-            sellerPaymentBlock.classList.add("hidden");
-        }
+        sellerPaymentBlock.classList.toggle("hidden", isBuyer);
+    }
+
+    if (sellerTermsBlock) {
+        sellerTermsBlock.classList.toggle("hidden", isBuyer);
+    }
+
+    if (bankInput && savedSellerBankDetails && !bankInput.value.trim()) {
+        bankInput.value = savedSellerBankDetails;
     }
 
     if (qrWrap && qrImg && savedSellerQrImage) {
@@ -883,6 +1044,8 @@ function syncRoleAddressFieldVisibility(role) {
             addressInput.value = getDefaultAddress();
         }
     }
+
+    updateSellerTermsGate();
 }
 
 function handleSellerQrChange(event) {
@@ -959,7 +1122,7 @@ function selectRole(role) {
         if (sellerCard) sellerCard.classList.add("active");
         if (buyerCard) buyerCard.classList.remove("active");
         if (aadhaarBlock) aadhaarBlock.classList.remove("hidden");
-        if (submitBtn) submitBtn.innerText = "✦ Enter KarigarAI as Seller";
+        if (submitBtn) submitBtn.innerText = "✦ Agree & Enter KarigarAI as Seller";
         if (nameInput && (!nameInput.value || nameInput.value.includes("Buyer") || nameInput.value.includes("Retailer"))) {
             nameInput.value = "Ramesh Kumar (Artisan)";
         }
@@ -1151,11 +1314,6 @@ async function sendEmailOtp() {
         return;
     }
 
-    if (!GOOGLE_OTP_SCRIPT_URL) {
-        alert("Google Apps Script Web App URL is missing.");
-        return;
-    }
-
     generatedEmailOtp = Math.floor(100000 + Math.random() * 900000).toString();
     otpExpiryTime = Date.now() + 5 * 60 * 1000;
     isEmailOtpVerified = false;
@@ -1268,10 +1426,18 @@ async function handleGoogleAuthUser(user) {
         return;
     }
 
+    if (selectedRoleInModal === "seller") {
+        const termsCheckbox = document.getElementById("sellerTermsCheckbox");
+        if (!termsCheckbox || !termsCheckbox.checked) {
+            alert("Please read and check 'I Agree to the KarigarAI Seller Terms & Commission Split' before continuing.");
+            return;
+        }
+    }
+
     if (isEmailAlreadyVerified(email)) {
         isEmailOtpVerified = true;
         lastOtpEmail = email.toLowerCase();
-        applyUserLogin(selectedRoleInModal, displayName, email, true);
+        applyUserLogin(selectedRoleInModal, displayName, email, selectedRoleInModal === "seller");
         closeAuthModal();
         return;
     }
@@ -1320,13 +1486,27 @@ function quickLogin(role) {
         return;
     }
     selectRole(role);
+
+    if (role === "seller") {
+        const termsCheckbox = document.getElementById("sellerTermsCheckbox");
+        if (!termsCheckbox || !termsCheckbox.checked) {
+            alert("Please check the Seller Terms & Conditions agreement box first to enter as Seller.");
+            if (termsCheckbox) termsCheckbox.focus();
+            return;
+        }
+    }
+
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const addressInput = document.getElementById("authUserAddress");
+    const bankInput = document.getElementById("sellerBankAccountInput");
 
     if (role === "seller") {
         nameInput.value = "Ramesh Kumar (Artisan)";
         contactInput.value = "demo.seller@karigarai.in";
+        if (bankInput && bankInput.value.trim()) {
+            setSavedSellerBankDetails(bankInput.value.trim());
+        }
     } else {
         nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
         contactInput.value = "demo.buyer@karigarai.in";
@@ -1348,6 +1528,8 @@ function handleAuthSubmit(event) {
     const nameInput = document.getElementById("authUserName");
     const contactInput = document.getElementById("authUserContact");
     const addressInput = document.getElementById("authUserAddress");
+    const bankInput = document.getElementById("sellerBankAccountInput");
+    const termsCheckbox = document.getElementById("sellerTermsCheckbox");
     const otpInput = document.getElementById("otpInput");
 
     const name = nameInput ? nameInput.value.trim() : "User";
@@ -1357,6 +1539,16 @@ function handleAuthSubmit(event) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
         alert("Please enter a valid email address and verify the 6-digit OTP.");
         return;
+    }
+
+    const effectiveRole = isSellerEmailLocked(normalizedEmail) ? "seller" : selectedRoleInModal;
+
+    if (effectiveRole === "seller") {
+        if (!termsCheckbox || !termsCheckbox.checked) {
+            alert("Mandatory: Please accept the KarigarAI Seller Terms, 5% Commission Split & Payment Gateway Agreement to enter.");
+            if (termsCheckbox) termsCheckbox.focus();
+            return;
+        }
     }
 
     if (!isEmailAlreadyVerified(normalizedEmail)) {
@@ -1371,11 +1563,13 @@ function handleAuthSubmit(event) {
         markEmailAsVerified(normalizedEmail);
     }
 
-    const effectiveRole = isSellerEmailLocked(normalizedEmail) ? "seller" : selectedRoleInModal;
-
     if (effectiveRole === "seller" && !isSellerAadhaarValid) {
         alert("Error: Please upload a clear, valid ID card image before entering as Seller.");
         return;
+    }
+
+    if (effectiveRole === "seller" && bankInput && bankInput.value.trim()) {
+        setSavedSellerBankDetails(bankInput.value.trim());
     }
 
     const address = effectiveRole === "buyer"
@@ -1409,22 +1603,22 @@ function applyUserLogin(role, name, contact, lockRole = false, address = "") {
         name,
         contact,
         roleLocked,
-        address: finalAddress
+        address: finalAddress,
+        acceptedTermsAt: finalRole === "seller" ? new Date().toISOString() : null
     };
     saveActiveSession();
     updateUIRole();
 
     const roleName = roleLocked
-        ? "Artisan / Seller (Role Locked)"
-        : (finalRole === "seller" ? "Artisan / Seller" : "Buyer / Retailer");
+        ? "Artisan / Seller (Terms Accepted · Role Locked)"
+        : (finalRole === "seller" ? "Artisan / Seller (Terms Accepted)" : "Buyer / Retailer");
 
     alert(
         `Welcome, ${name}!\n\n` +
         `Logged in as ${roleName}.\n` +
-        (finalRole === "buyer" ? `Saved Delivery Address: ${finalAddress}\n\n` : `QR Code Status: ${savedSellerQrImage ? "Uploaded" : "Not uploaded yet"}\n\n`) +
         (finalRole === "seller"
-            ? "Your AI Creator Studio, Pricing & Auto-Cataloger are ready."
-            : "Available artisan products and direct GPay / Paytm / COD ordering are ready.")
+            ? "Seller Terms & Conditions accepted (5% platform commission + gateway fee auto-split active)."
+            : `Saved Delivery Address: ${finalAddress}\n\nGateway checkout & Doorstep OTP verification are ready.`)
     );
 }
 
@@ -1458,7 +1652,7 @@ function updateUIRole() {
     if (avatar) avatar.innerText = isSeller ? "A" : "B";
     if (userName) userName.innerText = isSeller ? "Artisan" : "Retailer";
     if (roleBadge) {
-        roleBadge.innerText = roleLocked ? "Seller · Locked" : (isSeller ? "Seller" : "Buyer");
+        roleBadge.innerText = roleLocked ? "Seller · Verified" : (isSeller ? "Seller" : "Buyer");
         roleBadge.style.color = isSeller ? "#8b6528" : "#2f6f4e";
     }
 
@@ -1477,8 +1671,8 @@ function updateUIRole() {
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
         notifText.innerHTML = isSeller
-            ? `Logged in as <strong>${currentUser.name} (${roleLocked ? "Locked Seller Mode" : "Seller Mode"})</strong>. AI creator studio, dynamic pricing, and cataloger are active.`
-            : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Pay directly via GPay, Paytm, or Cash on Delivery.`;
+            ? `Logged in as <strong>${currentUser.name}</strong> · Seller Terms Accepted (5% Commission + Gateway Auto-Split Active).`
+            : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Pay via Online Gateway or Doorstep OTP + QR.`;
     }
 
     if (heroBadge) {
@@ -1495,8 +1689,8 @@ function updateUIRole() {
 
     if (heroSubtitle) {
         heroSubtitle.innerText = isSeller
-            ? `Create professional product listings, discover competitive prices and reach buyers across India — with the power of AI.`
-            : `Discover authentic handmade crafts from skilled artisans across India with transparent pricing and direct ordering.`;
+            ? `Create professional product listings, discover competitive prices and receive automated bank payouts — with the power of AI.`
+            : `Discover authentic handmade crafts from skilled artisans across India with secure gateway checkout and OTP-verified delivery.`;
     }
 
     if (heroBtn) {
@@ -1508,32 +1702,24 @@ function updateUIRole() {
     if (heroCardOne) {
         heroCardOne.innerHTML = isSeller
             ? `<span>✦</span> AI Catalog<strong>Generated</strong>`
-            : `<span>✦</span> Verified<strong>500+ Makers</strong>`;
+            : `<span>🔐</span> Doorstep<strong>OTP Verified</strong>`;
     }
 
     if (heroCardTwo) {
         heroCardTwo.innerHTML = isSeller
-            ? `<span>₹</span> Smart Price<strong>₹1,250</strong>`
-            : `<span>🤝</span> Direct<strong>0% Commission</strong>`;
+            ? `<span>₹</span> Smart Price<strong>₹1,283</strong>`
+            : `<span>💳</span> Gateway<strong>Auto-Split</strong>`;
     }
 
     if (inventoryEyebrow) inventoryEyebrow.innerText = isSeller ? "YOUR INVENTORY" : "AUTHENTIC CATALOG";
     if (inventoryTitle) inventoryTitle.innerText = isSeller ? "My Products" : "Available Handmade Crafts";
 
     document.querySelectorAll(".seller-only").forEach(el => {
-        if (isSeller) {
-            el.classList.remove("hidden");
-        } else {
-            el.classList.add("hidden");
-        }
+        el.classList.toggle("hidden", !isSeller);
     });
 
     document.querySelectorAll(".buyer-only").forEach(el => {
-        if (isBuyer) {
-            el.classList.remove("hidden");
-        } else {
-            el.classList.add("hidden");
-        }
+        el.classList.toggle("hidden", !isBuyer);
     });
 
     if (!isSeller) {
@@ -1541,6 +1727,7 @@ function updateUIRole() {
     }
 
     renderCustomProductsToBuyerGrid();
+    renderBuyerOrders();
     renderSellerBulkOrders();
     renderSellerNotifications();
 }
@@ -1674,8 +1861,8 @@ async function publishSellerProduct() {
 
     const rawName = (nameElem && nameElem.value.trim()) || "Handcrafted Artisan Craft";
     const rawDesc = (descElem && descElem.value.trim()) || "Handmade · Eco-friendly · Artisan Made";
-    const priceText = (priceElem && priceElem.innerText) || "₹1,250";
-    const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1250;
+    const priceText = (priceElem && priceElem.innerText) || "₹1,283";
+    const numericPrice = Number(priceText.replace(/[^\d]/g, "")) || 1283;
     const userStock = Math.max(0, Number(stockElem && stockElem.value) || 0);
     const category = detectCraftCategory(rawName + " " + rawDesc);
 
@@ -1699,9 +1886,13 @@ async function publishSellerProduct() {
     await syncProductToCloud(newProduct);
     renderCustomProductsToBuyerGrid();
 
+    const split = calculateOrderFinancialSplit(numericPrice);
+
     alert(
         `🎉 Product Published Successfully!\n\n` +
-        `"${newProduct.name}" (${"₹" + newProduct.price.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs) is now live in Cloud Firestore for all Buyers (including Incognito & GitHub Pages).`
+        `Product: "${newProduct.name}"\n` +
+        `Listing Price: ₹${numericPrice.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs\n` +
+        `Estimated Net Seller Payout per unit: ₹${split.sellerNetPayout.toLocaleString("en-IN")} (after 5% commission & gateway fee).`
     );
 }
 
@@ -1782,7 +1973,7 @@ function toggleOrderAddressEdit() {
 
 function getSelectedPaymentMethod() {
     const checked = document.querySelector('input[name="orderPaymentMethod"]:checked');
-    return checked ? checked.value : "GPay";
+    return checked ? checked.value : "Gateway";
 }
 
 function updateOrderPaymentView() {
@@ -1792,62 +1983,32 @@ function updateOrderPaymentView() {
     const total = unitPrice * qty;
     const formattedTotal = "₹" + total.toLocaleString("en-IN");
 
+    const split = calculateOrderFinancialSplit(total);
     const method = getSelectedPaymentMethod();
-    const upiBox = document.getElementById("directSellerUpiBox");
-    const codBox = document.getElementById("codInfoBox");
+
+    const gatewayBox = document.getElementById("gatewayCheckoutBox");
+    const doorstepBox = document.getElementById("doorstepOtpInfoBox");
     const totalSpan = document.getElementById("orderTotalPayable");
-    const codTotalSpan = document.getElementById("codTotalPayable");
-    const appLabelSpan = document.getElementById("selectedUpiAppLabel");
-    const mobileTargetSpan = document.getElementById("mobileTargetAppName");
-    const mobileNotice = document.getElementById("mobileAppLaunchNotice");
-    const qrContainer = document.getElementById("buyerSellerQrContainer");
-    const qrImg = document.getElementById("buyerSellerQrImg");
-    const qrHint = document.getElementById("qrDeviceHint");
+    const gatewayFeeSpan = document.getElementById("gatewayFeeBreakdown");
+    const commSpan = document.getElementById("platformCommBreakdown");
+    const sellerNetSpan = document.getElementById("sellerNetBreakdown");
+    const doorstepTotalSpan = document.getElementById("doorstepTotalPayable");
     const submitBtn = document.getElementById("orderConfirmSubmitBtn");
 
-    const sellerQr = (activeOrderTargetProduct && activeOrderTargetProduct.sellerQrImage) || savedSellerQrImage;
-    const onMobile = isMobileDeviceForUpi();
-
     if (totalSpan) totalSpan.innerText = formattedTotal;
-    if (codTotalSpan) codTotalSpan.innerText = formattedTotal;
-    if (mobileTargetSpan) mobileTargetSpan.innerText = method;
+    if (gatewayFeeSpan) gatewayFeeSpan.innerText = `₹${split.totalGatewayFee.toLocaleString("en-IN")}`;
+    if (commSpan) commSpan.innerText = `₹${split.platformCommission.toLocaleString("en-IN")}`;
+    if (sellerNetSpan) sellerNetSpan.innerText = `₹${split.sellerNetPayout.toLocaleString("en-IN")}`;
+    if (doorstepTotalSpan) doorstepTotalSpan.innerText = formattedTotal;
 
-    if (method === "GPay" || method === "Paytm") {
-        if (upiBox) upiBox.classList.remove("hidden");
-        if (codBox) codBox.classList.add("hidden");
-        if (appLabelSpan) appLabelSpan.innerText = method;
-
-        if (onMobile) {
-            if (mobileNotice) mobileNotice.classList.remove("hidden");
-            if (qrContainer) {
-                if (sellerQr) {
-                    qrImg.src = sellerQr;
-                    qrContainer.classList.remove("hidden");
-                    if (qrHint) qrHint.innerText = `Or scan Seller QR if ${method} app does not open automatically`;
-                } else {
-                    qrContainer.classList.add("hidden");
-                }
-            }
-            if (submitBtn) submitBtn.innerText = `Open ${method} & Confirm Order`;
-        } else {
-            if (mobileNotice) mobileNotice.classList.add("hidden");
-            if (qrContainer && qrImg) {
-                if (sellerQr) {
-                    qrImg.src = sellerQr;
-                    qrContainer.classList.remove("hidden");
-                    if (qrHint) qrHint.innerText = `Scan with ${method} on your phone to pay ${formattedTotal}`;
-                } else {
-                    qrContainer.classList.remove("hidden");
-                    qrImg.removeAttribute("src");
-                    if (qrHint) qrHint.innerText = "Seller has not uploaded a QR code yet.";
-                }
-            }
-            if (submitBtn) submitBtn.innerText = `I Paid ${formattedTotal} via ${method} · Confirm Order`;
-        }
+    if (method === "Gateway") {
+        if (gatewayBox) gatewayBox.classList.remove("hidden");
+        if (doorstepBox) doorstepBox.classList.add("hidden");
+        if (submitBtn) submitBtn.innerText = `💳 Pay ${formattedTotal} via Gateway`;
     } else {
-        if (upiBox) upiBox.classList.add("hidden");
-        if (codBox) codBox.classList.remove("hidden");
-        if (submitBtn) submitBtn.innerText = `Confirm Order (${formattedTotal} COD)`;
+        if (gatewayBox) gatewayBox.classList.add("hidden");
+        if (doorstepBox) doorstepBox.classList.remove("hidden");
+        if (submitBtn) submitBtn.innerText = `🔐 Place Order (${formattedTotal} · Doorstep OTP + QR)`;
     }
 }
 
@@ -1857,7 +2018,6 @@ function orderProduct(name, price, productId = "") {
     const priceInput = document.getElementById("orderProductPrice");
     const qtyInput = document.getElementById("orderQuantity");
     const phoneInput = document.getElementById("orderBuyerPhone");
-    const refInput = document.getElementById("orderUpiRefInput");
     const savedBox = document.getElementById("orderSavedAddressBox");
     const addressInput = document.getElementById("orderAddress");
     const toggleBtn = document.getElementById("toggleChangeAddressBtn");
@@ -1873,7 +2033,6 @@ function orderProduct(name, price, productId = "") {
     if (priceInput) priceInput.value = price;
     if (qtyInput) qtyInput.value = "1";
     if (phoneInput) phoneInput.value = savedBuyerPhone;
-    if (refInput) refInput.value = "";
     if (savedBox) savedBox.innerText = currentAddr;
     if (addressInput) {
         addressInput.value = currentAddr;
@@ -1890,6 +2049,124 @@ function closeOrderModal() {
     if (modal) modal.classList.add("hidden");
 }
 
+function triggerRazorpayGateway(amountRupees, productName, buyerName, buyerPhone, onSuccessCallback) {
+    if (typeof Razorpay === "undefined") {
+        const proceedSimulated = confirm(
+            `💳 Razorpay Gateway Checkout (Demo Mode)\n\n` +
+            `Amount: ₹${amountRupees.toLocaleString("en-IN")}\n` +
+            `Product: ${productName}\n\n` +
+            `Click OK to simulate successful payment & automatic commission split.`
+        );
+        if (proceedSimulated) {
+            onSuccessCallback("pay_demo_" + Date.now());
+        }
+        return;
+    }
+
+    const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: Math.round(amountRupees * 100), // in paise
+        currency: "INR",
+        name: "KarigarAI Marketplace",
+        description: productName,
+        prefill: {
+            name: buyerName,
+            email: (currentUser && currentUser.contact) || "buyer@karigarai.in",
+            contact: buyerPhone
+        },
+        notes: {
+            platform_commission_percent: "5%",
+            settlement_type: "auto_split"
+        },
+        theme: {
+            color: "#8b6528"
+        },
+        handler: function (response) {
+            const paymentId = (response && response.razorpay_payment_id) || ("pay_" + Date.now());
+            onSuccessCallback(paymentId);
+        }
+    };
+
+    try {
+        const rzp = new Razorpay(options);
+        rzp.open();
+    } catch (err) {
+        console.warn("Razorpay checkout fallback:", err);
+        onSuccessCallback("pay_sim_" + Date.now());
+    }
+}
+
+async function finalizePlacedOrder({
+    targetProd,
+    name,
+    qty,
+    split,
+    paymentMethod,
+    paymentStatus,
+    gatewayPaymentId,
+    buyerName,
+    buyerPhone,
+    address
+}) {
+    if (targetProd) {
+        targetProd.stock = Math.max(0, targetProd.stock - qty);
+        try {
+            localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
+        } catch (e) {}
+        await syncProductToCloud(targetProd);
+        renderCustomProductsToBuyerGrid();
+    }
+
+    const deliveryOtp = Math.floor(1000 + Math.random() * 9000).toString();
+    const orderId = "ord_" + Date.now();
+
+    const newOrder = {
+        id: orderId,
+        productId: targetProd ? String(targetProd.id) : "",
+        productName: name,
+        qty,
+        grossAmount: split.gross,
+        gatewayFee: paymentMethod === "Gateway" ? split.totalGatewayFee : 0,
+        platformCommission: split.platformCommission,
+        sellerNetPayout: paymentMethod === "Gateway" ? split.sellerNetPayout : Number((split.gross - split.platformCommission).toFixed(2)),
+        paymentMethod,
+        paymentStatus,
+        deliveryStatus: "Out for Delivery",
+        deliveryOtp,
+        gatewayPaymentId: gatewayPaymentId || "",
+        buyerName,
+        buyerPhone,
+        address,
+        sellerQrImage: (targetProd && targetProd.sellerQrImage) || savedSellerQrImage || null,
+        createdAt: Date.now()
+    };
+
+    customerOrdersList.unshift(newOrder);
+    saveCustomerOrders();
+    await syncCustomerOrderToCloud(newOrder);
+    renderBuyerOrders();
+
+    const summaryLine = paymentMethod === "Gateway"
+        ? `Gateway Paid ₹${split.gross.toLocaleString("en-IN")} (ID: ${gatewayPaymentId}) · Auto-Split: Commission ₹${split.platformCommission} | Gateway Fee ₹${split.totalGatewayFee} | Seller Payout ₹${split.sellerNetPayout}`
+        : `Doorstep OTP + QR Order ₹${split.gross.toLocaleString("en-IN")} · Verify Buyer OTP at Doorstep`;
+
+    addSellerNotification(
+        `New Order: ${name} (${qty} pcs) · ${paymentMethod}`,
+        `Buyer: ${buyerName} (${buyerPhone}) · ${summaryLine} · Ship to: ${address}`,
+        orderId
+    );
+
+    closeOrderModal();
+
+    alert(
+        `🎉 Order Confirmed!\n\n` +
+        `Product: ${name} (Qty: ${qty})\n` +
+        `Total: ₹${split.gross.toLocaleString("en-IN")} (${paymentMethod} - ${paymentStatus})\n` +
+        `🔐 Your 4-Digit Doorstep Delivery OTP: ${deliveryOtp}\n\n` +
+        `Share OTP "${deliveryOtp}" with the delivery partner when your order arrives at your doorstep.`
+    );
+}
+
 async function handleOrderSubmit(event) {
     event.preventDefault();
     const name = document.getElementById("orderProductName")?.value || "Craft Item";
@@ -1897,9 +2174,8 @@ async function handleOrderSubmit(event) {
     const unitPrice = Number(price.replace(/[^\d]/g, "")) || 1250;
     const qty = Math.max(1, Number(document.getElementById("orderQuantity")?.value) || 1);
     const totalNumber = unitPrice * qty;
-    const totalAmount = "₹" + totalNumber.toLocaleString("en-IN");
+    const split = calculateOrderFinancialSplit(totalNumber);
     const paymentMethod = getSelectedPaymentMethod();
-    const upiRef = (document.getElementById("orderUpiRefInput")?.value || "").trim();
     const phoneInput = document.getElementById("orderBuyerPhone");
     const buyerPhone = (phoneInput && phoneInput.value.trim()) || "";
     const addressInput = document.getElementById("orderAddress");
@@ -1912,61 +2188,48 @@ async function handleOrderSubmit(event) {
         return;
     }
 
-    if (paymentMethod === "GPay" || paymentMethod === "Paytm") {
-        if (isMobileDeviceForUpi()) {
-            launchUpiAppOnMobile(paymentMethod, totalNumber, `${name} (${qty} pcs)`);
-        }
-        const confirmedPaid = confirm(
-            `💳 Direct ${paymentMethod} Payment Confirmation\n\n` +
-            `Amount: ${totalAmount}\n` +
-            (upiRef ? `UPI Ref / UTR: ${upiRef}\n\n` : `\n`) +
-            `Have you completed the ${totalAmount} payment via ${paymentMethod} to the Seller?`
-        );
-        if (!confirmedPaid) return;
+    const targetProd = activeOrderTargetProduct || customSellerProducts.find(p => p.name === name);
+    if (targetProd && qty > targetProd.stock) {
+        alert(`Only ${targetProd.stock} pcs available in stock for "${name}".`);
+        return;
     }
 
     setSavedBuyerPhone(buyerPhone);
-
     if (typedAddr) {
         setSavedAddress(typedAddr);
     }
 
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
-    const targetProd = activeOrderTargetProduct || customSellerProducts.find(p => p.name === name);
-    if (targetProd) {
-        if (qty > targetProd.stock) {
-            alert(`Only ${targetProd.stock} pcs available in stock for "${name}".`);
-            return;
-        }
-        targetProd.stock = Math.max(0, targetProd.stock - qty);
-        try {
-            localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
-        } catch (e) {}
-        await syncProductToCloud(targetProd);
-        renderCustomProductsToBuyerGrid();
+    if (paymentMethod === "Gateway") {
+        triggerRazorpayGateway(totalNumber, `${name} (${qty} pcs)`, buyerName, buyerPhone, async (gatewayPaymentId) => {
+            await finalizePlacedOrder({
+                targetProd,
+                name,
+                qty,
+                split,
+                paymentMethod: "Gateway",
+                paymentStatus: "Paid (Auto-Split)",
+                gatewayPaymentId,
+                buyerName,
+                buyerPhone,
+                address
+            });
+        });
+    } else {
+        await finalizePlacedOrder({
+            targetProd,
+            name,
+            qty,
+            split,
+            paymentMethod: "DoorstepOTP",
+            paymentStatus: "Pay at Doorstep",
+            gatewayPaymentId: "",
+            buyerName,
+            buyerPhone,
+            address
+        });
     }
-
-    const paymentLabel =
-        paymentMethod === "COD"
-            ? `${totalAmount} (Cash on Delivery)`
-            : `Paid ${totalAmount} via ${paymentMethod}${upiRef ? ` · Ref: ${upiRef}` : ""}`;
-
-    addSellerNotification(
-        `New Order: ${name} (${qty} pcs) · ${paymentMethod}`,
-        `Buyer: ${buyerName} · Phone: ${buyerPhone} · Payment: ${paymentLabel} · Ship to: ${address}`
-    );
-
-    closeOrderModal();
-
-    alert(
-        `🎉 Order Confirmed!\n\n` +
-        `Product: ${name} (Qty: ${qty})\n` +
-        `Payment: ${paymentLabel}\n` +
-        `Buyer: ${buyerName} (${buyerPhone})\n` +
-        `Shipping to: ${address}\n\n` +
-        `Seller has been notified with your order and delivery details.`
-    );
 }
 
 
@@ -1989,8 +2252,7 @@ function openWorkspace(id) {
 
     hideAllWorkspaces();
 
-    const section =
-        document.getElementById(id);
+    const section = document.getElementById(id);
 
     if (section) {
         section.classList.remove("hidden");
@@ -2036,19 +2298,14 @@ function openMarket() {
 /* ================= IMAGE PREVIEW ================= */
 
 function previewImage(event) {
-    const file =
-        event.target.files[0];
-
+    const file = event.target.files[0];
     if (!file) return;
 
-    const reader =
-        new FileReader();
+    const reader = new FileReader();
 
     reader.onload = function(e) {
-        const preview =
-            document.getElementById("preview");
-        const message =
-            document.getElementById("uploadMessage");
+        const preview = document.getElementById("preview");
+        const message = document.getElementById("uploadMessage");
 
         originalPreviewSrc = e.target.result;
         currentProcessedImage = originalPreviewSrc;
@@ -2064,7 +2321,6 @@ function previewImage(event) {
 
 /* ================= REAL CLIENT-SIDE AI IMAGE PROCESSING ================= */
 
-// Image Loader Helper
 function loadImageElement(src) {
     return new Promise((resolve, reject) => {
         const img = new Image();
@@ -2075,7 +2331,6 @@ function loadImageElement(src) {
     });
 }
 
-// 1. Real AI Background Removal (Perimeter Color Sampling & Alpha Matting)
 function applyBackgroundRemoval(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -2085,7 +2340,6 @@ function applyBackgroundRemoval(imageElement) {
 
     canvas.width = w;
     canvas.height = h;
-
     ctx.drawImage(imageElement, 0, 0, w, h);
 
     const imgData = ctx.getImageData(0, 0, w, h);
@@ -2139,7 +2393,6 @@ function applyBackgroundRemoval(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// 2. Real Lighting Correction (Auto-levels, Brightness, Contrast & Artisan Vibrance)
 function applyLightingCorrection(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -2149,7 +2402,6 @@ function applyLightingCorrection(imageElement) {
 
     canvas.width = w;
     canvas.height = h;
-
     ctx.drawImage(imageElement, 0, 0, w, h);
 
     const imgData = ctx.getImageData(0, 0, w, h);
@@ -2204,7 +2456,6 @@ function applyLightingCorrection(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// 3. Real E-commerce Square Format (1000x1000 with Studio White Background)
 function applyEcommerceFormat(imageElement) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -2237,7 +2488,6 @@ function applyEcommerceFormat(imageElement) {
     return canvas.toDataURL("image/png");
 }
 
-// Main AI Image Enhancer function
 async function enhanceImage() {
     const preview = document.getElementById("preview");
 
@@ -2250,9 +2500,9 @@ async function enhanceImage() {
     button.innerText = "✦ AI Enhancing...";
     button.disabled = true;
 
-    const bgToggle = document.getElementById("bgRemovalToggle") || document.querySelectorAll("#studio .switch input")[0];
-    const lightToggle = document.getElementById("lightingToggle") || document.querySelectorAll("#studio .switch input")[1];
-    const ecomToggle = document.getElementById("ecommerceToggle") || document.querySelectorAll("#studio .switch input")[2];
+    const bgToggle = document.getElementById("bgRemovalToggle");
+    const lightToggle = document.getElementById("lightingToggle");
+    const ecomToggle = document.getElementById("ecommerceToggle");
 
     const doBgRemoval = bgToggle ? bgToggle.checked : true;
     const doLighting = lightToggle ? lightToggle.checked : true;
@@ -2304,7 +2554,7 @@ async function enhanceImage() {
 }
 
 
-/* ================= REAL CLIENT-SIDE TRANSLATION PIPELINE ================= */
+/* ================= TRANSLATION, VOICE & CATALOGER ================= */
 
 async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
     if (!text || !text.trim()) return text;
@@ -2316,15 +2566,6 @@ async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
 
     if (i18nCache[tLang] && i18nCache[tLang][clean]) {
         return i18nCache[tLang][clean];
-    }
-
-    if (tLang === "en") {
-        for (const langKey of ["hi", "ta"]) {
-            const dict = i18nCache[langKey] || {};
-            for (const [enKey, val] of Object.entries(dict)) {
-                if (val === clean) return enKey;
-            }
-        }
     }
 
     try {
@@ -2344,20 +2585,13 @@ async function translateTextClientSide(text, targetLang, sourceLang = "auto") {
                 return translated;
             }
         }
-    } catch (e) {
-        console.warn("Client translation lookup note:", e);
-    }
+    } catch (e) {}
 
     return clean;
 }
 
-
-/* ================= VOICE INPUT (WEB SPEECH API) ================= */
-
 function startVoice() {
-    const SpeechRecognition =
-        window.SpeechRecognition ||
-        window.webkitSpeechRecognition;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
         alert("Voice recognition is not supported in this browser.");
@@ -2376,12 +2610,10 @@ function startVoice() {
     const translatingIndicator = document.getElementById("voiceTranslatingState");
 
     button.innerText = "●";
-
     recognition.start();
 
     recognition.onresult = async function(event) {
         const transcript = event.results[0][0].transcript;
-
         document.getElementById("productDescription").value = transcript;
         button.innerText = "🎙";
 
@@ -2398,8 +2630,6 @@ function startVoice() {
                 english: enTranslation || transcript,
                 hindi: hiTranslation || transcript
             };
-        } catch (e) {
-            console.warn("Voice translation pipeline note:", e);
         } finally {
             if (translatingIndicator) translatingIndicator.classList.add("hidden");
         }
@@ -2415,9 +2645,6 @@ function startVoice() {
         button.innerText = "🎙";
     };
 }
-
-
-/* ================= AI MULTILINGUAL CATALOGER ================= */
 
 async function generateCatalog() {
     const nameInput = document.getElementById("productName");
@@ -2450,141 +2677,79 @@ async function generateCatalog() {
         enDesc = voiceTranslationData.english;
         hiDesc = voiceTranslationData.hindi;
     } else if (description || name) {
-        try {
-            const [tEnName, tHiName, tEnDesc, tHiDesc] = await Promise.all([
-                translateTextClientSide(name, "en", selectedInputLang),
-                translateTextClientSide(name, "hi", selectedInputLang),
-                translateTextClientSide(description, "en", selectedInputLang),
-                translateTextClientSide(description, "hi", selectedInputLang)
-            ]);
-            enName = tEnName || name;
-            hiName = tHiName || name;
-            enDesc = tEnDesc || description;
-            hiDesc = tHiDesc || description;
-        } catch (err) {
-            console.warn("Catalog translation fallback:", err);
-        }
+        const [tEnName, tHiName, tEnDesc, tHiDesc] = await Promise.all([
+            translateTextClientSide(name, "en", selectedInputLang),
+            translateTextClientSide(name, "hi", selectedInputLang),
+            translateTextClientSide(description, "en", selectedInputLang),
+            translateTextClientSide(description, "hi", selectedInputLang)
+        ]);
+        enName = tEnName || name;
+        hiName = tHiName || name;
+        enDesc = tEnDesc || description;
+        hiDesc = tHiDesc || description;
     }
 
     english.innerText =
         `Discover our beautifully handcrafted ${enName}, ` +
-        `created by skilled Indian artisans using traditional ` +
-        `craftsmanship. ${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."} ` +
-        `Perfect for customers who value traditional craftsmanship, ` +
-        `quality and sustainable handmade products.`;
+        `created by skilled Indian artisans using traditional craftsmanship. ` +
+        `${enDesc || "Each piece is carefully made with attention to detail, making it unique and authentic."}`;
 
     hindi.innerText =
         `यह सुंदर हस्तनिर्मित ${hiName} ` +
         `कुशल भारतीय कारीगरों द्वारा पारंपरिक शिल्प कौशल से बनाया गया है। ` +
-        `${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"} ` +
-        `यह उन ग्राहकों के लिए एक शानदार विकल्प है जो पारंपरिक कला और हस्तनिर्मित उत्पादों को पसंद करते हैं।`;
+        `${hiDesc || "हर उत्पाद को विशेष ध्यान और मेहनत से तैयार किया गया है।"}`;
 
     keywords.innerHTML = "";
-
-    const baseKeywords = ["Handmade", "Indian Craft", "Traditional", "Artisan Made", "Eco Friendly", "Handcrafted", "Made in India"];
-    const lowerName = name.toLowerCase();
-
-    if (lowerName.includes("bamboo") || lowerName.includes("basket") || lowerName.includes("बांस") || lowerName.includes("கூடை")) {
-        baseKeywords.unshift("Bamboo Craft", "Natural Fiber");
-    } else if (lowerName.includes("saree") || lowerName.includes("silk") || lowerName.includes("cotton") || lowerName.includes("साड़ी") || lowerName.includes("சேலை")) {
-        baseKeywords.unshift("Handloom Saree", "Traditional Weaving");
-    } else if (lowerName.includes("pot") || lowerName.includes("terracotta") || lowerName.includes("clay") || lowerName.includes("मिट्टी") || lowerName.includes("பானை")) {
-        baseKeywords.unshift("Terracotta Art", "Clay Pottery");
-    }
-
-    baseKeywords.forEach(keyword => {
+    ["Handmade", "Indian Craft", "Traditional", "Artisan Made", "Eco Friendly", "Made in India"].forEach(keyword => {
         const tag = document.createElement("span");
         tag.innerText = keyword;
         keywords.appendChild(tag);
     });
 
     result.classList.remove("hidden");
-
-    result.scrollIntoView({
-        behavior: "smooth",
-        block: "start"
-    });
+    result.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 
-/* ================= DYNAMIC PRICING ================= */
+/* ================= DYNAMIC PRICING (INCLUDES COMMISSION & GATEWAY FEE BUFFER) ================= */
 
 function calculatePrice() {
-    const material =
-        Number(
-            document.getElementById(
-                "materialCost"
-            ).value
-        ) || 0;
+    const material = Number(document.getElementById("materialCost").value) || 0;
+    const labour = Number(document.getElementById("labourCost").value) || 0;
+    const other = Number(document.getElementById("otherCost").value) || 0;
 
-    const labour =
-        Number(
-            document.getElementById(
-                "labourCost"
-            ).value
-        ) || 0;
+    const totalCost = material + labour + other;
+    const targetSellerMarginPrice = Math.round(totalCost * 1.25);
 
-    const other =
-        Number(
-            document.getElementById(
-                "otherCost"
-            ).value
-        ) || 0;
+    // Adjust upward by ~7.36% (5% commission + 2.36% gateway fee with GST) so seller retains full target profit
+    const recommended = Math.round(targetSellerMarginPrice / (1 - (PLATFORM_COMMISSION_RATE + GATEWAY_FEE_RATE * (1 + GATEWAY_GST_RATE))));
+    const split = calculateOrderFinancialSplit(recommended);
 
-    const totalCost =
-        material +
-        labour +
-        other;
+    document.getElementById("recommendedPrice").innerText = "₹" + recommended.toLocaleString("en-IN");
 
-    const marketMultiplier = 1.35;
+    const noteEl = document.getElementById("pricingSettlementNote");
+    if (noteEl) {
+        noteEl.innerText =
+            `At ₹${recommended.toLocaleString("en-IN")}: Gateway Fee ₹${split.totalGatewayFee} + 5% Commission ₹${split.platformCommission} → Your Net Bank Payout: ₹${split.sellerNetPayout.toLocaleString("en-IN")}.`;
+    }
 
-    const recommended =
-        Math.round(
-            totalCost *
-            marketMultiplier
-        );
-
-    document.getElementById(
-        "recommendedPrice"
-    ).innerText =
-        "₹" +
-        recommended.toLocaleString("en-IN");
-
-    const range =
-        document.querySelectorAll(
-            ".price-range strong"
-        );
-
-    const low =
-        Math.round(
-            recommended * .85
-        );
-
-    const high =
-        Math.round(
-            recommended * 1.17
-        );
+    const range = document.querySelectorAll(".price-range strong");
+    const low = Math.round(recommended * 0.88);
+    const high = Math.round(recommended * 1.15);
 
     if (range.length >= 3) {
-        range[0].innerText =
-            "₹" +
-            low.toLocaleString("en-IN");
-
-        range[1].innerText =
-            "₹" +
-            recommended.toLocaleString("en-IN");
-
-        range[2].innerText =
-            "₹" +
-            high.toLocaleString("en-IN");
+        range[0].innerText = "₹" + low.toLocaleString("en-IN");
+        range[1].innerText = "₹" + recommended.toLocaleString("en-IN");
+        range[2].innerText = "₹" + high.toLocaleString("en-IN");
     }
 
     alert(
-        "AI Market Analysis Complete!\n\n" +
-        "Production Cost: ₹" +
-        totalCost.toLocaleString("en-IN") +
-        "\nRecommended Price: ₹" +
-        recommended.toLocaleString("en-IN")
+        "AI Market & Fee Analysis Complete!\n\n" +
+        "Production Cost: ₹" + totalCost.toLocaleString("en-IN") +
+        "\nRecommended Listing Price: ₹" + recommended.toLocaleString("en-IN") +
+        "\nKarigarAI Commission (5%): ₹" + split.platformCommission +
+        "\nGateway Fee + GST (2.36%): ₹" + split.totalGatewayFee +
+        "\nNet Seller Payout: ₹" + split.sellerNetPayout.toLocaleString("en-IN")
     );
 }
 
@@ -2595,26 +2760,20 @@ function collectTranslatableTextNodes() {
     const containers = [
         document.querySelector("header"),
         document.querySelector("main"),
-        document.querySelector("footer"),
-        document.getElementById("authModal"),
-        document.getElementById("orderModal"),
-        document.getElementById("bulkOrderModal")
+        document.querySelector("footer")
     ].filter(Boolean);
 
     const nodes = [];
 
     function walk(elem) {
         if (!elem) return;
-
         const tagName = elem.tagName ? elem.tagName.toLowerCase() : "";
-        if (["script", "style", "textarea", "input", "select", "svg", "canvas"].includes(tagName)) {
-            return;
-        }
+        if (["script", "style", "textarea", "input", "select", "svg", "canvas"].includes(tagName)) return;
 
         for (let child = elem.firstChild; child; child = child.nextSibling) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.nodeValue.trim();
-                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦🔔💳💵]+$/.test(text);
+                const isNumericOrSymbol = /^[\d\s₹.,★%+\-×/()·–—✦♢↗🏪🛒🏛🌎🎙📷✎◉⇄🛍🔍🎋🧵🏺🪔📦🔔💳💵🔐📜]+$/.test(text);
                 if (text.length > 1 && !isNumericOrSymbol) {
                     nodes.push(child);
                     if (!originalDomTexts.has(child)) {
@@ -2655,14 +2814,6 @@ async function translateFullPage(targetLang) {
             const leading = origRaw.match(/^\s*/)[0];
             const trailing = origRaw.match(/\s*$/)[0];
             node.nodeValue = leading + targetDict[origTrimmed] + trailing;
-        } else {
-            translateTextClientSide(origTrimmed, targetLang, "en").then(translated => {
-                if (translated && translated !== origTrimmed) {
-                    const leading = origRaw.match(/^\s*/)[0];
-                    const trailing = origRaw.match(/\s*$/)[0];
-                    node.nodeValue = leading + translated + trailing;
-                }
-            });
         }
     }
 }
@@ -2670,22 +2821,12 @@ async function translateFullPage(targetLang) {
 const languageSelectElem = document.getElementById("languageSelect");
 if (languageSelectElem) {
     languageSelectElem.addEventListener("change", async function() {
-        const language = this.value;
-
-        try {
-            await translateFullPage(language);
-        } catch (err) {
-            if (language === "ta") {
-                alert("தமிழ் மொழி ஆதரவு தேர்ந்தெடுக்கப்பட்டது.");
-            } else if (language === "hi") {
-                alert("हिन्दी भाषा समर्थन चुना गया है।");
-            }
-        }
+        await translateFullPage(this.value);
     });
 }
 
 
-/* ================= INITIALIZATION & EVENT LISTENERS ================= */
+/* ================= INITIALIZATION ================= */
 
 document.addEventListener("DOMContentLoaded", async () => {
     currentUser = loadActiveSession();
@@ -2698,6 +2839,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     initCloudRealtimeSync();
     renderCustomProductsToBuyerGrid();
+    renderBuyerOrders();
     renderSellerBulkOrders();
     renderSellerNotifications();
 
@@ -2712,12 +2854,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
-// Close modals when clicking outside
 window.addEventListener("click", function(event) {
     const authModal = document.getElementById("authModal");
     const orderModal = document.getElementById("orderModal");
     const bulkOrderModal = document.getElementById("bulkOrderModal");
+    const doorstepOtpModal = document.getElementById("doorstepOtpModal");
     if (event.target === authModal) closeAuthModal();
     if (event.target === orderModal) closeOrderModal();
     if (event.target === bulkOrderModal) closeBulkOrderModal();
+    if (event.target === doorstepOtpModal) closeDoorstepOtpModal();
 });
