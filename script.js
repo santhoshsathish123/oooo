@@ -2,7 +2,7 @@
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
    - Seller Onboarding Mandatory Terms & Conditions Gate
    - Payment Gateway Checkout (2% + 18% GST) + 5% KarigarAI Commission Split
-   - Doorstep 4-Digit Delivery OTP -> Unlocks Seller QR Code
+   - Doorstep 4-Digit Delivery OTP -> Unlocks Lossless Seller QR Code
    - Cloud Firestore Real-Time Sync for Products, Orders, Bulk & Alerts
 =================================================================== */
 
@@ -100,11 +100,13 @@ function setSavedBuyerPhone(phone) {
 }
 
 function setSavedSellerQrImage(qrImage) {
-    if (!qrImage) return;
+    if (!qrImage || typeof qrImage !== "string") return;
     savedSellerQrImage = qrImage;
     try {
         localStorage.setItem("karigar_seller_qr_image", qrImage);
-    } catch (e) {}
+    } catch (e) {
+        console.warn("QR localStorage warning:", e);
+    }
 }
 
 function setSavedSellerBankDetails(bankDetails) {
@@ -236,7 +238,7 @@ try {
     if (savedNotifs) sellerNotifications = JSON.parse(savedNotifs);
 } catch (e) {}
 
-function compressImageForFirestore(dataUrl, maxDim = 480) {
+function compressPhotoForFirestore(dataUrl, maxDim = 480) {
     if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
         return Promise.resolve(dataUrl || null);
     }
@@ -259,8 +261,7 @@ function compressImageForFirestore(dataUrl, maxDim = 480) {
 async function syncProductToCloud(productObj) {
     if (!db || !productObj || !productObj.id) return;
     try {
-        const safeImage = await compressImageForFirestore(productObj.image, 480);
-        const safeQrImage = await compressImageForFirestore(productObj.sellerQrImage, 320);
+        const safeImage = await compressPhotoForFirestore(productObj.image, 480);
         await db.collection("products").doc(String(productObj.id)).set({
             id: String(productObj.id),
             name: String(productObj.name || "Handcrafted Craft"),
@@ -269,7 +270,6 @@ async function syncProductToCloud(productObj) {
             category: String(productObj.category || "textile"),
             stock: Math.max(0, Number(productObj.stock ?? 0)),
             image: safeImage || null,
-            sellerQrImage: safeQrImage || null,
             createdAt: Number(productObj.createdAt || Date.now())
         }, { merge: true });
     } catch (err) {}
@@ -285,7 +285,6 @@ async function deleteProductFromCloud(productId) {
 async function syncCustomerOrderToCloud(orderObj) {
     if (!db || !orderObj || !orderObj.id) return;
     try {
-        const safeQr = await compressImageForFirestore(orderObj.sellerQrImage, 320);
         await db.collection("orders").doc(String(orderObj.id)).set({
             id: String(orderObj.id),
             productId: String(orderObj.productId || ""),
@@ -303,7 +302,6 @@ async function syncCustomerOrderToCloud(orderObj) {
             buyerName: String(orderObj.buyerName || "Buyer"),
             buyerPhone: String(orderObj.buyerPhone || ""),
             address: String(orderObj.address || ""),
-            sellerQrImage: safeQr || null,
             createdAt: Number(orderObj.createdAt || Date.now())
         }, { merge: true });
     } catch (err) {}
@@ -531,9 +529,19 @@ function verifyDoorstepOtpAndUnlockQr() {
     if (unlockedAmt) unlockedAmt.innerText = formattedAmt;
     if (fallbackAmt) fallbackAmt.innerText = formattedAmt;
 
-    const qrSrc = activeDoorstepVerificationOrder.sellerQrImage || savedSellerQrImage;
+    let qrSrc = savedSellerQrImage;
+    try {
+        const latestQr = localStorage.getItem("karigar_seller_qr_image");
+        if (latestQr) qrSrc = latestQr;
+    } catch (e) {}
+
     if (qrSrc && qrImg) {
         qrImg.src = qrSrc;
+        qrImg.style.width = "220px";
+        qrImg.style.height = "220px";
+        qrImg.style.objectFit = "contain";
+        qrImg.style.background = "#ffffff";
+        qrImg.style.padding = "10px";
         qrImg.classList.remove("hidden");
         if (noQrFallback) noQrFallback.classList.add("hidden");
     } else {
@@ -760,7 +768,6 @@ function parseBulkLinesToProducts(rawText) {
             category,
             stock,
             image: currentProcessedImage || null,
-            sellerQrImage: savedSellerQrImage || null,
             createdAt: Date.now() + index
         });
     });
@@ -1011,15 +1018,15 @@ function handleSellerQrChange(event) {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = async function (e) {
-        const compressed = await compressImageForFirestore(e.target.result, 320);
-        if (compressed) {
-            setSavedSellerQrImage(compressed);
-            const qrWrap = document.getElementById("sellerQrPreviewWrap");
-            const qrImg = document.getElementById("sellerQrPreviewImg");
-            if (qrImg) qrImg.src = compressed;
-            if (qrWrap) qrWrap.classList.remove("hidden");
-        }
+    reader.onload = function (e) {
+        const rawDataUrl = e.target.result;
+        if (!rawDataUrl || typeof rawDataUrl !== "string") return;
+
+        setSavedSellerQrImage(rawDataUrl);
+        const qrWrap = document.getElementById("sellerQrPreviewWrap");
+        const qrImg = document.getElementById("sellerQrPreviewImg");
+        if (qrImg) qrImg.src = rawDataUrl;
+        if (qrWrap) qrWrap.classList.remove("hidden");
     };
     reader.readAsDataURL(file);
 }
@@ -1797,7 +1804,6 @@ async function publishSellerProduct() {
         category: category,
         stock: userStock,
         image: currentProcessedImage || null,
-        sellerQrImage: savedSellerQrImage || null,
         createdAt: Date.now()
     };
 
@@ -2051,7 +2057,6 @@ async function finalizePlacedOrder({
         buyerName,
         buyerPhone,
         address,
-        sellerQrImage: (targetProd && targetProd.sellerQrImage) || savedSellerQrImage || null,
         createdAt: Date.now()
     };
 
