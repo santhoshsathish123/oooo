@@ -1,5 +1,6 @@
 /* ===================================================================
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
+   - Free Role Switching Between Seller and Buyer Modes
    - Seller Onboarding Mandatory Terms & Conditions Gate
    - Dynamic Scannable GPay UPI QR Generator (upi://pay) + 5% Commission Split
    - Doorstep 4-Digit Delivery OTP -> Unlocks Normalized Seller QR Code
@@ -41,7 +42,6 @@ let isSellerAadhaarValid = false;
 let pendingGatewayOrderContext = null;
 
 let verifiedEmailsList = [];
-let lockedSellerEmails = [];
 let savedUserAddress = "";
 let savedBuyerPhone = "";
 let savedSellerQrImage = "";
@@ -50,8 +50,7 @@ let savedSellerBankDetails = DEFAULT_SELLER_UPI_ID;
 try {
     const savedEmails = localStorage.getItem("karigar_verified_emails");
     if (savedEmails) verifiedEmailsList = JSON.parse(savedEmails);
-    const savedLocked = localStorage.getItem("karigar_locked_seller_emails");
-    if (savedLocked) lockedSellerEmails = JSON.parse(savedLocked);
+    localStorage.removeItem("karigar_locked_seller_emails");
     savedUserAddress = localStorage.getItem("karigar_user_address") || "";
     savedBuyerPhone = localStorage.getItem("karigar_buyer_phone") || "";
     savedSellerQrImage = localStorage.getItem("karigar_seller_qr_image") || "";
@@ -192,22 +191,6 @@ function markEmailAsVerified(email) {
     }
 }
 
-function isSellerEmailLocked(email) {
-    if (!email) return false;
-    return lockedSellerEmails.includes(email.trim().toLowerCase());
-}
-
-function lockSellerEmail(email) {
-    if (!email) return;
-    const clean = email.trim().toLowerCase();
-    if (!lockedSellerEmails.includes(clean)) {
-        lockedSellerEmails.push(clean);
-        try {
-            localStorage.setItem("karigar_locked_seller_emails", JSON.stringify(lockedSellerEmails));
-        } catch (e) {}
-    }
-}
-
 function saveActiveSession() {
     try {
         if (currentUser) {
@@ -224,10 +207,7 @@ function loadActiveSession() {
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object") return null;
-        if (parsed.contact && isSellerEmailLocked(parsed.contact)) {
-            parsed.role = "seller";
-            parsed.roleLocked = true;
-        }
+        parsed.roleLocked = false;
         return parsed;
     } catch (e) {
         return null;
@@ -1006,14 +986,6 @@ function handleBulkOrderSubmit(event) {
 
 let selectedRoleInModal = "seller";
 
-function isCurrentUserRoleLocked() {
-    return Boolean(
-        currentUser &&
-        currentUser.role === "seller" &&
-        (currentUser.roleLocked || isSellerEmailLocked(currentUser.contact))
-    );
-}
-
 function updateSellerTermsGate() {
     const termsCheckbox = document.getElementById("sellerTermsCheckbox");
     const submitBtn = document.getElementById("authSubmitBtn");
@@ -1034,6 +1006,7 @@ function updateSellerTermsGate() {
 function syncRoleAddressFieldVisibility(role) {
     const buyerAddressBlock = document.getElementById("buyerAddressBlock");
     const sellerPaymentBlock = document.getElementById("sellerPaymentSetupBlock");
+    const sellerAadhaarBlock = document.getElementById("sellerAadhaarBlock");
     const sellerTermsBlock = document.getElementById("sellerTermsBlock");
     const addressInput = document.getElementById("authUserAddress");
     const bankInput = document.getElementById("sellerBankAccountInput");
@@ -1047,6 +1020,10 @@ function syncRoleAddressFieldVisibility(role) {
 
     if (sellerPaymentBlock) {
         sellerPaymentBlock.classList.toggle("hidden", isBuyer);
+    }
+
+    if (sellerAadhaarBlock) {
+        sellerAadhaarBlock.classList.toggle("hidden", isBuyer);
     }
 
     if (sellerTermsBlock) {
@@ -1112,9 +1089,7 @@ function openAuthModal() {
     const modal = document.getElementById("authModal");
     if (modal) {
         modal.classList.remove("hidden");
-        const targetRole = isCurrentUserRoleLocked()
-            ? "seller"
-            : ((currentUser && currentUser.role) || "seller");
+        const targetRole = (currentUser && currentUser.role) || "seller";
         selectRole(targetRole);
         resetOtpState("");
     }
@@ -1130,22 +1105,15 @@ function closeAuthModal() {
 }
 
 function selectRole(role) {
-    if (role === "buyer" && isCurrentUserRoleLocked()) {
-        alert("This Seller account is locked to Seller mode and cannot switch to Buyer.");
-        role = "seller";
-    }
-
-    selectedRoleInModal = role;
+    selectedRoleInModal = role === "buyer" ? "buyer" : "seller";
     const sellerCard = document.getElementById("roleCardSeller");
     const buyerCard = document.getElementById("roleCardBuyer");
     const submitBtn = document.getElementById("authSubmitBtn");
     const nameInput = document.getElementById("authUserName");
-    const aadhaarBlock = document.getElementById("sellerAadhaarBlock");
 
-    if (role === "seller") {
+    if (selectedRoleInModal === "seller") {
         if (sellerCard) sellerCard.classList.add("active");
         if (buyerCard) buyerCard.classList.remove("active");
-        if (aadhaarBlock) aadhaarBlock.classList.remove("hidden");
         if (submitBtn) submitBtn.innerText = "✦ Agree & Enter KarigarAI as Seller";
         if (nameInput && (!nameInput.value || nameInput.value.includes("Buyer") || nameInput.value.includes("Retailer"))) {
             nameInput.value = "Ramesh Kumar (Artisan)";
@@ -1153,14 +1121,13 @@ function selectRole(role) {
     } else {
         if (buyerCard) buyerCard.classList.add("active");
         if (sellerCard) sellerCard.classList.remove("active");
-        if (aadhaarBlock) aadhaarBlock.classList.add("hidden");
         if (submitBtn) submitBtn.innerText = "🛍 Enter KarigarAI as Buyer";
         if (nameInput && (!nameInput.value || nameInput.value.includes("Artisan"))) {
             nameInput.value = "Priya Sharma (Craft Boutique Buyer)";
         }
     }
 
-    syncRoleAddressFieldVisibility(role);
+    syncRoleAddressFieldVisibility(selectedRoleInModal);
 }
 
 function checkImageSharpness(imgElement) {
@@ -1459,7 +1426,7 @@ async function handleGoogleAuthUser(user) {
     if (isEmailAlreadyVerified(email)) {
         isEmailOtpVerified = true;
         lastOtpEmail = email.toLowerCase();
-        applyUserLogin(selectedRoleInModal, displayName, email, selectedRoleInModal === "seller");
+        applyUserLogin(selectedRoleInModal, displayName, email, false);
         closeAuthModal();
         return;
     }
@@ -1502,10 +1469,6 @@ async function loginWithGoogle() {
 }
 
 function quickLogin(role) {
-    if (role === "buyer" && isCurrentUserRoleLocked()) {
-        alert("This Seller account is locked to Seller mode and cannot switch to Buyer.");
-        return;
-    }
     selectRole(role);
 
     if (role === "seller") {
@@ -1562,7 +1525,7 @@ function handleAuthSubmit(event) {
         return;
     }
 
-    const effectiveRole = isSellerEmailLocked(normalizedEmail) ? "seller" : selectedRoleInModal;
+    const effectiveRole = selectedRoleInModal;
 
     if (effectiveRole === "seller") {
         if (!termsCheckbox || !termsCheckbox.checked) {
@@ -1598,15 +1561,12 @@ function handleAuthSubmit(event) {
         : "";
     if (address) setSavedAddress(address);
 
-    const lockRole = effectiveRole === "seller";
-    applyUserLogin(effectiveRole, name, contact, lockRole, address);
+    applyUserLogin(effectiveRole, name, contact, false, address);
     closeAuthModal();
 }
 
 function applyUserLogin(role, name, contact, lockRole = false, address = "") {
-    const cleanEmail = (contact || "").trim().toLowerCase();
-    const finalRole = isSellerEmailLocked(cleanEmail) ? "seller" : role;
-    const roleLocked = finalRole === "seller" && (lockRole || isSellerEmailLocked(cleanEmail));
+    const finalRole = role === "buyer" ? "buyer" : "seller";
     const finalAddress = finalRole === "buyer"
         ? ((address || "").trim() || getDefaultAddress())
         : "";
@@ -1615,15 +1575,11 @@ function applyUserLogin(role, name, contact, lockRole = false, address = "") {
         setSavedAddress(finalAddress);
     }
 
-    if (roleLocked && cleanEmail) {
-        lockSellerEmail(cleanEmail);
-    }
-
     currentUser = {
         role: finalRole,
         name,
         contact,
-        roleLocked,
+        roleLocked: false,
         address: finalAddress,
         acceptedTermsAt: finalRole === "seller" ? new Date().toISOString() : null
     };
@@ -1640,7 +1596,6 @@ function updateUIRole() {
 
     const isSeller = currentUser.role === "seller";
     const isBuyer = currentUser.role === "buyer";
-    const roleLocked = isCurrentUserRoleLocked();
     const avatar = document.getElementById("headerAvatar");
     const userName = document.getElementById("headerUserName");
     const roleBadge = document.getElementById("headerRoleBadge");
@@ -1661,18 +1616,18 @@ function updateUIRole() {
     if (avatar) avatar.innerText = isSeller ? "A" : "B";
     if (userName) userName.innerText = isSeller ? "Artisan" : "Retailer";
     if (roleBadge) {
-        roleBadge.innerText = roleLocked ? "Seller · Verified" : (isSeller ? "Seller" : "Buyer");
+        roleBadge.innerText = isSeller ? "Seller" : "Buyer";
         roleBadge.style.color = isSeller ? "#8b6528" : "#2f6f4e";
     }
 
-    if (switchBtn) switchBtn.style.display = roleLocked ? "none" : "";
+    if (switchBtn) switchBtn.style.display = "";
     if (buyerCard) {
-        buyerCard.style.opacity = roleLocked ? "0.45" : "1";
-        buyerCard.style.pointerEvents = roleLocked ? "none" : "auto";
+        buyerCard.style.opacity = "1";
+        buyerCard.style.pointerEvents = "auto";
     }
     if (demoBuyerBtn) {
-        demoBuyerBtn.disabled = roleLocked;
-        demoBuyerBtn.style.opacity = roleLocked ? "0.5" : "1";
+        demoBuyerBtn.disabled = false;
+        demoBuyerBtn.style.opacity = "1";
     }
 
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
@@ -2142,7 +2097,7 @@ async function handleOrderSubmit(event) {
 
     if (paymentMethod === "Gateway") {
         const upiId = extractSellerUpiId();
-        const payeeName = (currentUser && currentUser.role === "seller" && currentUser.name) || "KarigarAI Artisan";
+        const payeeName = "KarigarAI Artisan";
         const upiUri = buildUpiPaymentUri(upiId, payeeName, totalNumber, `${name} x${qty}`);
 
         pendingGatewayOrderContext = {
