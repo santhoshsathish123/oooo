@@ -2,7 +2,8 @@
    KARIGARAI PROTOTYPE — 100% PURE HTML/CSS/JAVASCRIPT IMPLEMENTATION
    - Free Role Switching Between Seller and Buyer Modes
    - Seller Onboarding Mandatory Terms & Conditions Gate
-   - Dynamic Scannable GPay UPI QR Generator (upi://pay) + 5% Commission Split
+   - Razorpay Checkout Integration (handler success + failure/dismiss status)
+   - 5% Platform Commission + Gateway Fee + T+2 Bank Settlement Ledger
    - Doorstep 4-Digit Delivery OTP -> Unlocks Normalized Seller QR Code
    - Cloud Firestore Real-Time Sync for Products, Orders, Bulk & Alerts
 =================================================================== */
@@ -16,6 +17,9 @@ const firebaseConfig = {
     appId: "1:98581147725:web:526762ce96317cb4b6ec04",
     measurementId: "G-9GRP6PV9G0"
 };
+
+// Replace with your own Razorpay Test/Live Key ID from Razorpay Dashboard -> Settings -> API Keys
+const RAZORPAY_KEY_ID = "rzp_test_YourKeyHere";
 
 const DEFAULT_SELLER_UPI_ID = "santhosh220508@fam";
 const PLATFORM_COMMISSION_RATE = 0.05;
@@ -115,64 +119,27 @@ function setSavedSellerBankDetails(bankDetails) {
     } catch (e) {}
 }
 
-function extractSellerUpiId() {
-    const raw = (savedSellerBankDetails || "").trim();
-    const match = raw.match(/[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+/);
-    if (match) return match[0];
-    return DEFAULT_SELLER_UPI_ID;
-}
-
-function buildUpiPaymentUri(upiId, payeeName, amountRupees, noteText) {
-    const params = new URLSearchParams({
-        pa: upiId,
-        pn: payeeName || "KarigarAI Seller",
-        am: Number(amountRupees).toFixed(2),
-        cu: "INR",
-        tn: noteText || "KarigarAI Order"
-    });
-    return `upi://pay?${params.toString()}`;
-}
-
-function renderGatewayQrFromUpiUri(upiUri, amountRupees, upiId) {
-    const panel = document.getElementById("gatewayUpiQrPanel");
-    const imgEl = document.getElementById("gatewayDynamicQrImg");
-    const amtLabel = document.getElementById("gatewayQrAmountLabel");
-    const upiLabel = document.getElementById("gatewayUpiIdLabel");
-
-    const formattedAmt = "₹" + Number(amountRupees).toLocaleString("en-IN");
-    if (amtLabel) amtLabel.innerText = formattedAmt;
-    if (upiLabel) upiLabel.innerText = `UPI ID: ${upiId}`;
-
-    if (imgEl) {
-        imgEl.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=16&ecc=M&data=${encodeURIComponent(upiUri)}`;
-    }
-
-    if (panel) panel.classList.remove("hidden");
+function showGatewayStatusBanner(isSuccess, message) {
+    const banner = document.getElementById("gatewayStatusBanner");
+    if (!banner) return;
+    banner.style.background = isSuccess ? "#dcfce7" : "#fef2f2";
+    banner.style.border = isSuccess ? "1px solid #86efac" : "1px solid #fecaca";
+    banner.style.color = isSuccess ? "#166534" : "#b91c1c";
+    banner.innerText = message;
+    banner.classList.remove("hidden");
 }
 
 function hideGatewayQrPanel() {
     pendingGatewayOrderContext = null;
     const panel = document.getElementById("gatewayUpiQrPanel");
+    const banner = document.getElementById("gatewayStatusBanner");
+    const submitBtn = document.getElementById("orderConfirmSubmitBtn");
     if (panel) panel.classList.add("hidden");
-}
-
-async function confirmGatewayUpiPaymentDone() {
-    if (!pendingGatewayOrderContext) return;
-    const ctx = pendingGatewayOrderContext;
-    hideGatewayQrPanel();
-
-    await finalizePlacedOrder({
-        targetProd: ctx.targetProd,
-        name: ctx.name,
-        qty: ctx.qty,
-        split: ctx.split,
-        paymentMethod: "Gateway",
-        paymentStatus: "Paid via GPay UPI (Auto-Split)",
-        gatewayPaymentId: "gpay_" + Date.now(),
-        buyerName: ctx.buyerName,
-        buyerPhone: ctx.buyerPhone,
-        address: ctx.address
-    });
+    if (banner) {
+        banner.classList.add("hidden");
+        banner.innerText = "";
+    }
+    if (submitBtn) submitBtn.disabled = false;
 }
 
 function isEmailAlreadyVerified(email) {
@@ -333,7 +300,7 @@ async function syncCustomerOrderToCloud(orderObj) {
             gatewayFee: Number(orderObj.gatewayFee || 0),
             platformCommission: Number(orderObj.platformCommission || 0),
             sellerNetPayout: Number(orderObj.sellerNetPayout || 0),
-            paymentMethod: String(orderObj.paymentMethod || "Gateway"),
+            paymentMethod: String(orderObj.paymentMethod || "Razorpay"),
             paymentStatus: String(orderObj.paymentStatus || "Pending"),
             deliveryStatus: String(orderObj.deliveryStatus || "Out for Delivery"),
             deliveryOtp: String(orderObj.deliveryOtp || ""),
@@ -404,6 +371,7 @@ function initCloudRealtimeSync() {
             localStorage.setItem("karigar_custom_products", JSON.stringify(customSellerProducts));
         } catch (e) {}
         renderCustomProductsToBuyerGrid();
+        updateSellerSettlementStats();
     });
 
     db.collection("orders").onSnapshot((snapshot) => {
@@ -421,6 +389,7 @@ function initCloudRealtimeSync() {
         } catch (e) {}
         renderBuyerOrders();
         renderSellerNotifications();
+        updateSellerSettlementStats();
     });
 
     db.collection("notifications").onSnapshot((snapshot) => {
@@ -472,6 +441,18 @@ function saveCustomerOrders() {
     try {
         localStorage.setItem("karigar_customer_orders", JSON.stringify(customerOrdersList));
     } catch (e) {}
+}
+
+function updateSellerSettlementStats() {
+    const netEl = document.getElementById("statNetPayout");
+    const prodCountEl = document.getElementById("statProductsCount");
+    if (prodCountEl) {
+        prodCountEl.innerText = String((customSellerProducts && customSellerProducts.length) || 0);
+    }
+    if (netEl) {
+        const totalNet = (customerOrdersList || []).reduce((sum, ord) => sum + (Number(ord.sellerNetPayout) || 0), 0);
+        netEl.innerText = "₹" + totalNet.toLocaleString("en-IN");
+    }
 }
 
 function renderBuyerOrders() {
@@ -600,7 +581,7 @@ async function completeDoorstepOrderDelivery() {
     customerOrdersList = customerOrdersList.map(o => {
         if (String(o.id) === String(targetId)) {
             updatedOrder = Object.assign({}, o, {
-                paymentStatus: "Paid",
+                paymentStatus: "Paid (T+2 Settlement)",
                 deliveryStatus: "Delivered"
             });
             return updatedOrder;
@@ -615,11 +596,12 @@ async function completeDoorstepOrderDelivery() {
 
     addSellerNotification(
         `Doorstep OTP Verified & Delivered: ${activeDoorstepVerificationOrder.productName}`,
-        `Amount: ₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")} · Net Seller Payout: ₹${Number(activeDoorstepVerificationOrder.sellerNetPayout || 0).toLocaleString("en-IN")}`
+        `Amount: ₹${Number(activeDoorstepVerificationOrder.grossAmount || 0).toLocaleString("en-IN")} · Platform Commission (5%): ₹${Number(activeDoorstepVerificationOrder.platformCommission || 0).toLocaleString("en-IN")} · Net Seller Payout (T+2): ₹${Number(activeDoorstepVerificationOrder.sellerNetPayout || 0).toLocaleString("en-IN")}`
     );
 
     renderBuyerOrders();
     renderSellerNotifications();
+    updateSellerSettlementStats();
     closeDoorstepOtpModal();
     alert("✓ Buyer OTP Verified, Payment Confirmed & Order Marked Delivered!");
 }
@@ -834,6 +816,7 @@ async function publishBulkProducts() {
     }
 
     renderCustomProductsToBuyerGrid();
+    updateSellerSettlementStats();
     if (textarea) textarea.value = "";
 
     alert(`🎉 Published ${newItems.length} product(s) in bulk!`);
@@ -1633,8 +1616,8 @@ function updateUIRole() {
     if (notifIcon) notifIcon.innerText = isSeller ? "✦" : "🛍";
     if (notifText) {
         notifText.innerHTML = isSeller
-            ? `Logged in as <strong>${currentUser.name}</strong> · Seller Terms Accepted (5% Commission + Gateway Auto-Split Active).`
-            : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Scan GPay QR or use Doorstep OTP + QR.`;
+            ? `Logged in as <strong>${currentUser.name}</strong> · Seller Terms Accepted (5% Commission + Gateway Auto-Split · T+2 Settlement).`
+            : `Logged in as <strong>${currentUser.name} (Buyer Mode)</strong>. Pay via Razorpay Gateway or Doorstep OTP + QR.`;
     }
 
     if (heroBadge) {
@@ -1652,7 +1635,7 @@ function updateUIRole() {
     if (heroSubtitle) {
         heroSubtitle.innerText = isSeller
             ? `Create professional product listings, discover competitive prices and receive automated bank payouts — with the power of AI.`
-            : `Discover authentic handmade crafts from skilled artisans across India with instant GPay UPI QR checkout and OTP-verified delivery.`;
+            : `Discover authentic handmade crafts from skilled artisans across India with Razorpay checkout and OTP-verified delivery.`;
     }
 
     if (heroBtn) {
@@ -1670,7 +1653,7 @@ function updateUIRole() {
     if (heroCardTwo) {
         heroCardTwo.innerHTML = isSeller
             ? `<span>₹</span> Smart Price<strong>₹1,283</strong>`
-            : `<span>💳</span> GPay QR<strong>Instant</strong>`;
+            : `<span>💳</span> Razorpay<strong>Checkout</strong>`;
     }
 
     if (inventoryEyebrow) inventoryEyebrow.innerText = isSeller ? "YOUR INVENTORY" : "AUTHENTIC CATALOG";
@@ -1690,6 +1673,7 @@ function updateUIRole() {
     renderBuyerOrders();
     renderSellerBulkOrders();
     renderSellerNotifications();
+    updateSellerSettlementStats();
 }
 
 function handleHeroAction() {
@@ -1729,6 +1713,7 @@ function deleteCustomProduct(productId) {
     } catch (e) {}
     deleteProductFromCloud(productId);
     renderCustomProductsToBuyerGrid();
+    updateSellerSettlementStats();
 }
 
 function renderCustomProductsToBuyerGrid() {
@@ -1828,13 +1813,14 @@ async function publishSellerProduct() {
 
     await syncProductToCloud(newProduct);
     renderCustomProductsToBuyerGrid();
+    updateSellerSettlementStats();
 
     const split = calculateOrderFinancialSplit(numericPrice);
     alert(
         `🎉 Product Published Successfully!\n\n` +
         `Product: "${newProduct.name}"\n` +
         `Listing Price: ₹${numericPrice.toLocaleString("en-IN")} · Stock: ${newProduct.stock} pcs\n` +
-        `Net Seller Payout per unit: ₹${split.sellerNetPayout.toLocaleString("en-IN")}`
+        `Net Seller Payout per unit (T+2 Settlement): ₹${split.sellerNetPayout.toLocaleString("en-IN")}`
     );
 }
 
@@ -1945,7 +1931,7 @@ function updateOrderPaymentView() {
     if (method === "Gateway") {
         if (gatewayBox) gatewayBox.classList.remove("hidden");
         if (doorstepBox) doorstepBox.classList.add("hidden");
-        if (submitBtn) submitBtn.innerText = `💳 Generate GPay QR (${formattedTotal})`;
+        if (submitBtn) submitBtn.innerText = `💳 Pay with Razorpay (${formattedTotal})`;
     } else {
         if (gatewayBox) gatewayBox.classList.add("hidden");
         if (doorstepBox) doorstepBox.classList.remove("hidden");
@@ -2023,9 +2009,9 @@ async function finalizePlacedOrder({
         productName: name,
         qty,
         grossAmount: split.gross,
-        gatewayFee: paymentMethod === "Gateway" ? split.totalGatewayFee : 0,
+        gatewayFee: paymentMethod === "Razorpay" ? split.totalGatewayFee : 0,
         platformCommission: split.platformCommission,
-        sellerNetPayout: paymentMethod === "Gateway" ? split.sellerNetPayout : Number((split.gross - split.platformCommission).toFixed(2)),
+        sellerNetPayout: paymentMethod === "Razorpay" ? split.sellerNetPayout : Number((split.gross - split.platformCommission).toFixed(2)),
         paymentMethod,
         paymentStatus,
         deliveryStatus: "Out for Delivery",
@@ -2041,9 +2027,10 @@ async function finalizePlacedOrder({
     saveCustomerOrders();
     await syncCustomerOrderToCloud(newOrder);
     renderBuyerOrders();
+    updateSellerSettlementStats();
 
-    const summaryLine = paymentMethod === "Gateway"
-        ? `GPay UPI Paid ₹${split.gross.toLocaleString("en-IN")} (ID: ${gatewayPaymentId}) · Commission ₹${split.platformCommission} | Gateway Fee ₹${split.totalGatewayFee} | Seller Payout ₹${split.sellerNetPayout}`
+    const summaryLine = paymentMethod === "Razorpay"
+        ? `Payment Successful (Debited) ₹${split.gross.toLocaleString("en-IN")} (Razorpay ID: ${gatewayPaymentId}) · Platform Commission (5%): ₹${split.platformCommission} | Gateway Fee: ₹${split.totalGatewayFee} | Seller Net Payout (T+2): ₹${split.sellerNetPayout}`
         : `Doorstep OTP + QR Order ₹${split.gross.toLocaleString("en-IN")} · Verify Buyer OTP at Doorstep`;
 
     addSellerNotification(
@@ -2061,6 +2048,87 @@ async function finalizePlacedOrder({
         `🔐 Your 4-Digit Doorstep Delivery OTP: ${deliveryOtp}\n\n` +
         `Share OTP "${deliveryOtp}" with the delivery partner when your order arrives at your doorstep.`
     );
+}
+
+function triggerRazorpayCheckout({
+    targetProd,
+    name,
+    qty,
+    split,
+    buyerName,
+    buyerPhone,
+    address
+}) {
+    if (typeof window.Razorpay !== "function") {
+        showGatewayStatusBanner(false, "✕ Razorpay Checkout SDK failed to load. Check your connection or script tag.");
+        return;
+    }
+
+    if (!RAZORPAY_KEY_ID || RAZORPAY_KEY_ID.includes("YourKeyHere")) {
+        showGatewayStatusBanner(false, "✕ Set your Razorpay Key ID in RAZORPAY_KEY_ID inside script.js before launching Razorpay.");
+        return;
+    }
+
+    const submitBtn = document.getElementById("orderConfirmSubmitBtn");
+    if (submitBtn) submitBtn.disabled = true;
+
+    const options = {
+        key: RAZORPAY_KEY_ID,
+        amount: Math.round(split.gross * 100),
+        currency: "INR",
+        name: "KarigarAI",
+        description: `${name} (${qty} pcs)`,
+        prefill: {
+            name: buyerName,
+            contact: buyerPhone,
+            email: (currentUser && currentUser.contact) || "buyer@karigarai.in"
+        },
+        notes: {
+            platform_commission_5pct: String(split.platformCommission),
+            seller_net_payout_t2: String(split.sellerNetPayout),
+            delivery_address: address
+        },
+        theme: {
+            color: "#141413"
+        },
+        handler: async function (response) {
+            if (submitBtn) submitBtn.disabled = false;
+            const paymentId = (response && response.razorpay_payment_id) || ("pay_" + Date.now());
+            showGatewayStatusBanner(
+                true,
+                `✓ Payment Successful (Debited: ₹${split.gross.toLocaleString("en-IN")}) · ID: ${paymentId} · T+2 Settlement.`
+            );
+            await finalizePlacedOrder({
+                targetProd,
+                name,
+                qty,
+                split,
+                paymentMethod: "Razorpay",
+                paymentStatus: "Payment Successful (Debited · T+2 Settlement)",
+                gatewayPaymentId: paymentId,
+                buyerName,
+                buyerPhone,
+                address
+            });
+        },
+        modal: {
+            ondismiss: function () {
+                if (submitBtn) submitBtn.disabled = false;
+                showGatewayStatusBanner(
+                    false,
+                    "✕ Payment Failed / Checkout Cancelled. No amount was debited and order was not placed."
+                );
+            }
+        }
+    };
+
+    const rzp = new window.Razorpay(options);
+    rzp.on("payment.failed", function (resp) {
+        if (submitBtn) submitBtn.disabled = false;
+        const reason = (resp && resp.error && resp.error.description) || "Payment failed or was declined.";
+        showGatewayStatusBanner(false, `✕ Payment Failed: ${reason}`);
+    });
+    rzp.open();
 }
 
 async function handleOrderSubmit(event) {
@@ -2096,11 +2164,7 @@ async function handleOrderSubmit(event) {
     const buyerName = (currentUser && currentUser.name) || "Buyer";
 
     if (paymentMethod === "Gateway") {
-        const upiId = extractSellerUpiId();
-        const payeeName = "KarigarAI Artisan";
-        const upiUri = buildUpiPaymentUri(upiId, payeeName, totalNumber, `${name} x${qty}`);
-
-        pendingGatewayOrderContext = {
+        triggerRazorpayCheckout({
             targetProd,
             name,
             qty,
@@ -2108,9 +2172,7 @@ async function handleOrderSubmit(event) {
             buyerName,
             buyerPhone,
             address
-        };
-
-        renderGatewayQrFromUpiUri(upiUri, totalNumber, upiId);
+        });
     } else {
         await finalizePlacedOrder({
             targetProd,
@@ -2494,7 +2556,7 @@ function calculatePrice() {
 
     const noteEl = document.getElementById("pricingSettlementNote");
     if (noteEl) {
-        noteEl.innerText = `At ₹${recommended.toLocaleString("en-IN")}: Gateway Fee ₹${split.totalGatewayFee} + 5% Commission ₹${split.platformCommission} → Your Net Bank Payout: ₹${split.sellerNetPayout.toLocaleString("en-IN")}.`;
+        noteEl.innerText = `At ₹${recommended.toLocaleString("en-IN")}: Gateway Fee ₹${split.totalGatewayFee} + 5% Commission ₹${split.platformCommission} → Your Net Bank Payout (T+2): ₹${split.sellerNetPayout.toLocaleString("en-IN")}.`;
     }
 
     const range = document.querySelectorAll(".price-range strong");
@@ -2582,6 +2644,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderBuyerOrders();
     renderSellerBulkOrders();
     renderSellerNotifications();
+    updateSellerSettlementStats();
 
     const searchInput = document.getElementById("buyerSearchInput");
     if (searchInput) {
