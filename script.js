@@ -19,7 +19,8 @@ const firebaseConfig = {
 };
 
 // Replace with your own Razorpay Test/Live Key ID from Razorpay Dashboard -> Settings -> API Keys
-const RAZORPAY_KEY_ID = "rzp_test_YourKeyHere";
+const RAZORPAY_KEY_ID = "rzp_test_UAgRop2dNXnWG7";
+
 
 const DEFAULT_SELLER_UPI_ID = "santhosh220508@fam";
 const PLATFORM_COMMISSION_RATE = 0.05;
