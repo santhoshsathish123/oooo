@@ -11,6 +11,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 </head>
 
 <body>
@@ -125,13 +126,13 @@
 <section class="stats seller-only" id="sellerStats">
 
     <div>
-        <strong id="statProductsCount">12</strong>
+        <strong id="statProductsCount">0</strong>
         <span>Products Listed</span>
     </div>
 
     <div>
-        <strong id="statNetPayout">₹28.4K</strong>
-        <span>Net Seller Payout</span>
+        <strong id="statNetPayout">₹0</strong>
+        <span>Net Seller Payout (T+2)</span>
     </div>
 
     <div>
@@ -155,7 +156,7 @@
         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
             <div style="display: flex; align-items: center; gap: 10px;">
                 <span style="font-size: 18px;">🔔</span>
-                <strong>Orders & Doorstep OTP Verification</strong>
+                <strong>Orders, Commission Split &amp; Doorstep OTP Verification</strong>
                 <span id="sellerUnreadBadge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #fef6e7; color: #8b6528; border: 1px solid #ebdec5;">
                     0 Unread
                 </span>
@@ -251,7 +252,7 @@
 
             <p>
                 Get an AI-powered competitive price
-                including commission & gateway fees.
+                including commission &amp; gateway fees.
             </p>
 
             <div class="feature-tag">
@@ -299,7 +300,7 @@
         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 18px;">🔐</span>
-                <strong>My Orders & Doorstep Delivery OTP</strong>
+                <strong>My Orders &amp; Doorstep Delivery OTP</strong>
             </div>
             <span style="font-size: 12px; color: #6b7280;">Share your 4-digit OTP with the delivery partner at your doorstep to unlock QR / confirm delivery</span>
         </div>
@@ -322,10 +323,10 @@
 
         <div class="category-pills">
             <button class="pill active" onclick="setCategoryFilter('all', this)">All Crafts</button>
-            <button class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo & Cane</button>
-            <button class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom & Silk</button>
-            <button class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay & Terracotta</button>
-            <button class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass & Metal</button>
+            <button class="pill" onclick="setCategoryFilter('bamboo', this)">🎋 Bamboo &amp; Cane</button>
+            <button class="pill" onclick="setCategoryFilter('textile', this)">🧵 Handloom &amp; Silk</button>
+            <button class="pill" onclick="setCategoryFilter('pottery', this)">🏺 Clay &amp; Terracotta</button>
+            <button class="pill" onclick="setCategoryFilter('metal', this)">🪔 Brass &amp; Metal</button>
         </div>
 
     </div>
@@ -393,7 +394,7 @@
                 <span>Lead Time: <strong id="clusterLeadBamboo">7 days</strong></span>
             </div>
             <button class="sourcing-btn" onclick="openBulkOrderModal('Assam Bamboo Craft Cooperative')">
-                Contact Cooperative & Order
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -407,7 +408,7 @@
                 <span>Lead Time: <strong id="clusterLeadTextile">10 days</strong></span>
             </div>
             <button class="sourcing-btn" onclick="openBulkOrderModal('Varanasi Handloom Weavers Guild')">
-                Contact Cooperative & Order
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -421,7 +422,7 @@
                 <span>Lead Time: <strong id="clusterLeadPottery">5 days</strong></span>
             </div>
             <button class="sourcing-btn" onclick="openBulkOrderModal('Bankura Terracotta Potter Guild')">
-                Contact Cooperative & Order
+                Contact Cooperative &amp; Order
             </button>
         </div>
 
@@ -687,9 +688,9 @@
 
         <div>
             <p class="eyebrow">STEP 03</p>
-            <h2>Dynamic Pricing & Settlement Breakdown</h2>
+            <h2>Dynamic Pricing &amp; Settlement Breakdown</h2>
             <p>
-                Calculate your price after 5% KarigarAI commission & 2% + GST gateway fee.
+                Calculate your price after 5% KarigarAI commission &amp; 2% + GST gateway fee (T+2 bank settlement).
             </p>
         </div>
 
@@ -744,7 +745,7 @@
                 class="primary-btn full"
                 onclick="calculatePrice()"
             >
-                ✦ Analyze Market Price & Net Payout
+                ✦ Analyze Market Price &amp; Net Payout
             </button>
 
         </div>
@@ -759,7 +760,7 @@
             </h1>
 
             <p id="pricingSettlementNote">
-                Includes buffer for 5% KarigarAI commission + 2.36% gateway fee (with GST) so you keep full profit.
+                Includes buffer for 5% KarigarAI commission + 2.36% gateway fee (with GST) so you keep full profit (T+2 settlement).
             </p>
 
 
@@ -814,7 +815,7 @@
 
         <div>
             <p class="eyebrow">STEP 04 · WHOLESALE</p>
-            <h2>Bulk Orders & Quotes</h2>
+            <h2>Bulk Orders &amp; Quotes</h2>
             <p>
                 Configure your minimum bulk order quantity, publish in bulk, and manage buyer requests.
             </p>
@@ -1074,7 +1075,7 @@
                 <div class="role-icon">✦</div>
                 <div class="role-info">
                     <strong>Artisan / Seller</strong>
-                    <small>AI Studio, Smart Catalog, Gateway Settlements & Inventory</small>
+                    <small>AI Studio, Smart Catalog, Gateway Settlements &amp; Inventory</small>
                 </div>
             </div>
 
@@ -1082,7 +1083,7 @@
                 <div class="role-icon">🛍</div>
                 <div class="role-info">
                     <strong>Buyer / Retailer</strong>
-                    <small>Browse Crafts, GPay QR Checkout & Doorstep OTP Verification</small>
+                    <small>Browse Crafts, Razorpay Checkout &amp; Doorstep OTP Verification</small>
                 </div>
             </div>
 
@@ -1131,7 +1132,7 @@
             <!-- Seller Only: Bank Payout & QR Setup -->
             <div id="sellerPaymentSetupBlock" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1px solid #ebdec5; background: #fdfbf7;">
                 <label for="sellerBankAccountInput" style="display: block; margin-bottom: 4px;">
-                    Seller UPI ID / Bank Account (For Gateway & GPay QR)
+                    Seller UPI ID / Bank Account (For Settlements &amp; Doorstep QR)
                 </label>
                 <input
                     type="text"
@@ -1188,10 +1189,10 @@
             <!-- Seller Only: Mandatory Terms & Conditions Gate -->
             <div id="sellerTermsBlock" style="margin-top: 12px; padding: 12px; border-radius: 10px; border: 1.5px solid #d49b35; background: #fef9ee; text-align: left;">
                 <strong style="display: block; font-size: 12.5px; color: #7c4a03; margin-bottom: 6px;">
-                    📜 KarigarAI Seller Terms, Commission & Payment Gateway Agreement
+                    📜 KarigarAI Seller Terms, Commission &amp; Payment Gateway Agreement
                 </strong>
                 <div style="max-height: 92px; overflow-y: auto; padding: 8px; border-radius: 8px; background: #ffffff; border: 1px solid #ebdec5; font-size: 11.5px; color: #374151; line-height: 1.45; margin-bottom: 8px;">
-                    <p style="margin: 0 0 5px;"><strong>1. Automatic Commission & Gateway Split:</strong> For every completed order, KarigarAI automatically deducts a <strong>5% platform commission</strong> plus applicable <strong>Payment Gateway charges (2% + 18% GST on gateway fee)</strong> before settling the net payout to your registered bank account.</p>
+                    <p style="margin: 0 0 5px;"><strong>1. Automatic Commission &amp; Gateway Split:</strong> For every completed order, KarigarAI deducts a <strong>5% platform commission</strong> plus applicable <strong>Payment Gateway charges (2% + 18% GST on gateway fee)</strong>, settling net payouts to your bank account on a <strong>T+2 working days</strong> cycle.</p>
                     <p style="margin: 0 0 5px;"><strong>2. Doorstep OTP Delivery Verification:</strong> Orders fulfilled at the buyer's doorstep require the buyer's 4-digit Delivery OTP to unlock payment QR / confirm handover.</p>
                     <p style="margin: 0;"><strong>3. Authentic Craftsmanship:</strong> You confirm all listed items are genuine handmade crafts and agree to timely dispatch and refund/return policies.</p>
                 </div>
@@ -1202,7 +1203,7 @@
                         onchange="updateSellerTermsGate()"
                         style="width: auto; margin-top: 2px; accent-color: #8b6528;"
                     >
-                    <span>I have read and agree to the KarigarAI Seller Terms, 5% Commission Split & Payment Gateway Settlement Rules.</span>
+                    <span>I have read and agree to the KarigarAI Seller Terms, 5% Commission Split &amp; Payment Gateway Settlement Rules.</span>
                 </label>
             </div>
 
@@ -1257,7 +1258,7 @@
                 required
             >
 
-            <label>Delivery City & Notes</label>
+            <label>Delivery City &amp; Notes</label>
             <input type="text" id="bulkNotesInput" placeholder="e.g. Chennai · Custom packaging needed" required>
 
             <button type="submit" class="primary-btn full" style="margin-top: 16px;">
@@ -1271,7 +1272,7 @@
 </div>
 
 
-<!-- ================= ORDER / GATEWAY CHECKOUT MODAL ================= -->
+<!-- ================= ORDER / RAZORPAY CHECKOUT MODAL ================= -->
 
 <div class="modal-overlay hidden" id="orderModal">
 
@@ -1282,7 +1283,7 @@
         <div class="modal-brand">
             <span class="modal-brand-icon">🛍</span>
             <h2 id="orderModalTitle">Order Authentic Craft</h2>
-            <p id="orderModalSubtitle">Scan GPay UPI QR or Use OTP-Verified Doorstep QR</p>
+            <p id="orderModalSubtitle">Pay via Razorpay Gateway or Use OTP-Verified Doorstep QR</p>
         </div>
 
         <form class="auth-form" onsubmit="handleOrderSubmit(event)">
@@ -1318,7 +1319,7 @@
                 <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 4px;">
                     <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1.5px solid #d49b35; border-radius: 10px; background: #fef7e8; cursor: pointer; font-size: 12.5px; font-weight: 700; color: #7c4a03; margin: 0;">
                         <input type="radio" name="orderPaymentMethod" value="Gateway" checked onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
-                        <span>💳 Online Gateway (GPay QR)</span>
+                        <span>💳 Online Gateway (Razorpay)</span>
                     </label>
                     <label style="display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 10px; background: #fcfbf8; cursor: pointer; font-size: 12.5px; font-weight: 700; margin: 0;">
                         <input type="radio" name="orderPaymentMethod" value="DoorstepOTP" onchange="updateOrderPaymentView()" style="width: auto; margin: 0;">
@@ -1326,28 +1327,19 @@
                     </label>
                 </div>
 
-                <!-- Online Payment Gateway Split Breakdown + Live Scannable GPay UPI QR -->
+                <!-- Razorpay Checkout Split Breakdown + Status Banner -->
                 <div id="gatewayCheckoutBox" style="margin-top: 10px; padding: 12px; border-radius: 10px; border: 1px solid #bbf7d0; background: #f0fdf4; font-size: 12.5px; color: #166534;">
                     <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                        <span>Total Payable by Buyer:</span>
+                        <span>Total Payable via Razorpay:</span>
                         <strong id="orderTotalPayable">₹1,250</strong>
                     </div>
                     <div style="font-size: 11.5px; color: #15803d; border-top: 1px dashed #86efac; padding-top: 6px; margin-top: 6px; line-height: 1.45;">
                         <div>• Gateway Fee (2% + 18% GST): <strong id="gatewayFeeBreakdown">₹29.50</strong></div>
                         <div>• KarigarAI Commission (5%): <strong id="platformCommBreakdown">₹62.50</strong></div>
-                        <div>• Automatic Seller Bank Payout: <strong id="sellerNetBreakdown">₹1,158.00</strong></div>
+                        <div>• Seller Net Payout (T+2 Bank Settlement): <strong id="sellerNetBreakdown">₹1,158.00</strong></div>
                     </div>
 
-                    <div id="gatewayUpiQrPanel" class="hidden" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid #86efac; text-align: center;">
-                        <div style="font-size: 12px; font-weight: 800; margin-bottom: 8px; color: #166534;">
-                            SCAN WITH GPAY TO PAY <span id="gatewayQrAmountLabel">₹1,250</span>
-                        </div>
-                        <img id="gatewayDynamicQrImg" alt="Scannable GPay UPI QR" style="width: 220px; height: 220px; object-fit: contain; background: #ffffff; padding: 10px; border-radius: 10px; border: 1.5px solid #86efac;">
-                        <div id="gatewayUpiIdLabel" style="font-size: 11.5px; font-weight: 700; color: #15803d; margin-top: 6px; word-break: break-all;"></div>
-                        <button type="button" id="confirmGatewayPaidBtn" onclick="confirmGatewayUpiPaymentDone()" style="margin-top: 10px; width: 100%; padding: 11px 14px; border-radius: 9px; border: none; background: #166534; color: #ffffff; font-weight: 700; font-size: 13px; cursor: pointer;">
-                            ✓ I Have Completed Payment in GPay
-                        </button>
-                    </div>
+                    <div id="gatewayStatusBanner" class="hidden" style="margin-top: 10px; padding: 10px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; text-align: left;"></div>
                 </div>
 
                 <!-- Doorstep OTP + QR Info Box -->
@@ -1368,7 +1360,7 @@
             <input type="text" id="orderAddress" class="hidden" placeholder="Enter new delivery address">
 
             <button type="submit" class="primary-btn full" id="orderConfirmSubmitBtn" style="margin-top: 20px;">
-                💳 Generate GPay QR (₹1,250)
+                💳 Pay with Razorpay (₹1,250)
             </button>
 
         </form>
